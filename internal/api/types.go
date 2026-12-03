@@ -305,6 +305,7 @@ type LegView struct {
 	Headers    map[string]string `json:"headers,omitempty"`
 	CustomData events.CustomData `json:"custom_data,omitempty"`
 	Filters    []FilterSpec      `json:"filters,omitempty"`
+	SIPCallID  string            `json:"sip_call_id,omitempty"`
 }
 
 var legViewFields = map[string]FieldEnrichment{
@@ -321,6 +322,7 @@ var legViewFields = map[string]FieldEnrichment{
 	"sip_headers": {Description: "Deprecated: X-/P- headers from the inbound INVITE. Only present on sip_inbound legs. Use `headers` for new code; it carries the same map plus surfaces handshake headers for websocket legs."},
 	"headers":     {Description: "Custom protocol headers exposed by the leg's transport — X-/P- headers from a SIP INVITE, the WebSocket upgrade request, or supplied at outbound dial time. On an inbound INVITE the prefix is matched in any case and names are reported as received."},
 	"custom_data": {Description: customDataDescription},
+	"sip_call_id": {Description: "SIP Call-ID of the leg's INVITE, present on SIP, inbound SIPREC and WhatsApp legs. On the SIP and WhatsApp legs VoiceBlender dials it equals `id`."},
 	"filters":     {Description: "The ingress audio filter chain that actually runs for this leg, after applying the server default and dropping any filter whose backing resource is unavailable. Absent when no processing is applied. Compare with the `filters` sent at creation to see what was dropped."},
 }
 

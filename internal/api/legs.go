@@ -45,7 +45,16 @@ func (s *Server) toLegView(l leg.Leg) LegView {
 		Headers:    l.Headers(),
 		CustomData: s.Bus.CustomData.Leg(l.ID()),
 		Filters:    fromFilterSpecs(s.effectiveFilters(l)),
+		SIPCallID:  sipCallID(l),
 	}
+}
+
+// sipCallID is the SIP Call-ID of a SIP-signalled leg, empty for any other.
+func sipCallID(l leg.Leg) string {
+	if c, ok := l.(interface{ CallID() string }); ok {
+		return c.CallID()
+	}
+	return ""
 }
 
 // effectiveFilters is the chain that actually runs for a leg: its own when it
@@ -81,7 +90,8 @@ const (
 func disconnectData(l leg.Leg, reason string) *events.LegDisconnectedData {
 	now := time.Now()
 	d := &events.LegDisconnectedData{
-		LegScope: events.LegScope{LegID: l.ID(), AppID: l.AppID()},
+		LegScope:  events.LegScope{LegID: l.ID(), AppID: l.AppID()},
+		SIPCallID: sipCallID(l),
 		CDR: events.CallCDR{
 			Reason:        reason,
 			DurationTotal: roundTo2(now.Sub(l.CreatedAt()).Seconds()),
@@ -1415,7 +1425,7 @@ func (s *Server) doCreateSIPOutboundLeg(req CreateLegRequest) (LegView, error) {
 	}
 
 	// Build invite options.
-	inviteOpts := sipmod.InviteOptions{Codecs: codecs}
+	inviteOpts := sipmod.InviteOptions{Codecs: codecs, CallID: l.CallID()}
 	if req.Auth != nil {
 		inviteOpts.AuthUsername = req.Auth.Username
 		inviteOpts.AuthPassword = req.Auth.Password
@@ -1511,6 +1521,7 @@ func (s *Server) doCreateSIPOutboundLeg(req CreateLegRequest) (LegView, error) {
 		From:       req.From,
 		SIPHeaders: req.Headers,
 		TrunkID:    trunkIDForLeg,
+		SIPCallID:  l.CallID(),
 	})
 
 	go func() {
@@ -1688,6 +1699,7 @@ func (s *Server) HandleInboundCall(call *sipmod.InboundCall) {
 		SourceAddress: sourceAddr,
 		Authenticated: authenticated,
 		AuthUsername:  authUsername,
+		SIPCallID:     l.CallID(),
 	})
 
 	if !s.awaitInboundAnswer(l, call, l.AnswerCh()) {

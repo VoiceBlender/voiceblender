@@ -1392,6 +1392,7 @@ type InviteOptions struct {
 	OnEarlyMedia func(remoteSDP *SDPMedia, rtpSess *RTPSession) // Called on first 183 with SDP
 	AuthUsername string                                         // SIP digest auth username (optional)
 	AuthPassword string                                         // SIP digest auth password (optional)
+	CallID       string                                         // Call-ID for the INVITE (every forked branch shares it); empty = random
 
 	// ForkTargets, when non-empty, routes the INVITE to the listed transport
 	// addresses. A single target overrides the destination for a single
@@ -1556,6 +1557,15 @@ func (e *Engine) Invite(ctx context.Context, recipient sip.Uri, opts InviteOptio
 	return nil, err
 }
 
+// appendCallID pins the request's Call-ID; with none set, sipgo generates one.
+func appendCallID(req *sip.Request, callID string) {
+	if callID == "" {
+		return
+	}
+	h := sip.CallIDHeader(callID)
+	req.AppendHeader(&h)
+}
+
 func (e *Engine) invite(ctx context.Context, recipient sip.Uri, opts InviteOptions) (*OutboundCall, error) {
 	if len(opts.ForkTargets) > 1 {
 		return e.inviteFork(ctx, recipient, opts)
@@ -1658,6 +1668,7 @@ func (e *Engine) invite(ctx context.Context, recipient sip.Uri, opts InviteOptio
 	}
 	req.AppendHeader(e.AllowHeader())
 	req.AppendHeader(e.UserAgentHeader())
+	appendCallID(req, opts.CallID)
 
 	if from, pai := e.fromIdentity(opts); from != nil {
 		req.AppendHeader(from)

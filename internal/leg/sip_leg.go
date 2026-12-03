@@ -334,8 +334,11 @@ func NewSIPOutboundPendingLeg(engine *sipmod.Engine, codecs []codec.CodecType, l
 		supported = codecs
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	// The leg ID doubles as the INVITE's Call-ID.
+	id := uuid.New().String()
 	l := &SIPLeg{
-		id:              uuid.New().String(),
+		id:              id,
+		callID:          id,
 		legType:         TypeSIPOutbound,
 		state:           StateRinging,
 		createdAt:       time.Now(),

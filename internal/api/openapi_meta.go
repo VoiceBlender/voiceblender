@@ -45,6 +45,7 @@ func WebhookFieldDescriptions() map[string]string {
 		"leg.ringing.from":        "Caller URI (inbound) or From header value (outbound, if set)",
 		"leg.ringing.to":          "Callee URI (inbound only)",
 		"leg.ringing.sip_headers": "X-/P- custom SIP headers (matched in any case, keyed as received), if present",
+		"leg.ringing.sip_call_id": "SIP Call-ID of the INVITE. On SIP and WhatsApp legs VoiceBlender dials, it equals `leg_id`",
 
 		// leg.early_media
 		"leg.early_media.leg_id":   "Leg identifier",
@@ -55,7 +56,8 @@ func WebhookFieldDescriptions() map[string]string {
 		"leg.connected.leg_type": "Leg type (e.g. sip_inbound, sip_outbound, webrtc)",
 
 		// leg.disconnected
-		"leg.disconnected.leg_id": "Leg identifier",
+		"leg.disconnected.leg_id":      "Leg identifier",
+		"leg.disconnected.sip_call_id": "SIP Call-ID of the leg's INVITE, present on SIP, inbound SIPREC and WhatsApp legs. On the SIP and WhatsApp legs VoiceBlender dials it equals `leg_id`",
 
 		// leg.joined_room / left_room
 		"leg.joined_room.leg_id":  "Leg identifier",

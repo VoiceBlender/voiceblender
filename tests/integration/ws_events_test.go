@@ -23,6 +23,7 @@ type wsEventFrame struct {
 	InstanceID string `json:"instance_id,omitempty"`
 
 	CustomData json.RawMessage `json:"custom_data,omitempty"`
+	SIPCallID  string          `json:"sip_call_id,omitempty"`
 }
 
 func dialVSI(t *testing.T, inst *testInstance) net.Conn {

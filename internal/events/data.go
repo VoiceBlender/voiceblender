@@ -69,6 +69,9 @@ type LegRingingData struct {
 	// AuthUsername is the username from the verified digest credentials
 	// (set only when Authenticated is true).
 	AuthUsername string `json:"auth_username,omitempty"`
+	// SIPCallID is the Call-ID of the INVITE. VoiceBlender's own outbound
+	// INVITEs use the leg ID, shared by every forked branch.
+	SIPCallID string `json:"sip_call_id,omitempty"`
 }
 
 // OfferedCodec describes one codec from a remote SIP offer SDP.
@@ -210,8 +213,9 @@ type LegTransferFailedData struct {
 
 type LegDisconnectedData struct {
 	LegScope
-	CDR     CallCDR      `json:"cdr"`
-	Quality *CallQuality `json:"quality,omitempty"`
+	SIPCallID string       `json:"sip_call_id,omitempty"`
+	CDR       CallCDR      `json:"cdr"`
+	Quality   *CallQuality `json:"quality,omitempty"`
 }
 
 type CallCDR struct {

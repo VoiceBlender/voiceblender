@@ -4156,6 +4156,9 @@ components:
                     items:
                         $ref: '#/components/schemas/FilterSpec'
                     description: The ingress audio filter chain that actually runs for this leg, after applying the server default and dropping any filter whose backing resource is unavailable. Absent when no processing is applied. Compare with the `filters` sent at creation to see what was dropped.
+                sip_call_id:
+                    type: string
+                    description: SIP Call-ID of the leg's INVITE, present on SIP, inbound SIPREC and WhatsApp legs. On the SIP and WhatsApp legs VoiceBlender dials it equals `id`.
             required:
                 - id
                 - type
@@ -5922,6 +5925,9 @@ webhooks:
                                         type: boolean
                                     auth_username:
                                         type: string
+                                    sip_call_id:
+                                        type: string
+                                        description: SIP Call-ID of the INVITE. On SIP and WhatsApp legs VoiceBlender dials, it equals `leg_id`
     leg.early_media:
         post:
             summary: Outbound leg received 183 Session Progress with SDP; media pipeline active
@@ -5973,6 +5979,9 @@ webhooks:
                                         description: Leg identifier
                                     app_id:
                                         type: string
+                                    sip_call_id:
+                                        type: string
+                                        description: SIP Call-ID of the leg's INVITE, present on SIP, inbound SIPREC and WhatsApp legs. On the SIP and WhatsApp legs VoiceBlender dials it equals `leg_id`
                                     cdr:
                                         type: object
                                         properties:

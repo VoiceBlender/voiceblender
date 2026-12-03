@@ -42,6 +42,7 @@ type WhatsAppLeg struct {
 	from       string
 	to         string
 	sipHeaders map[string]string
+	callID     string
 
 	roomID     string
 	appID      string
@@ -79,6 +80,12 @@ func (l *WhatsAppLeg) SetSIPResponseLogger(c SIPResponseLogger) { l.sipCtrl = c 
 // NewWhatsAppInboundLeg wraps an accepted UAS dialog. The 200 OK is sent
 // by Answer() once REST issues POST /v1/legs/{id}/answer.
 func NewWhatsAppInboundLeg(dialog *sipgo.DialogServerSession, media *PCMedia, from, to string, headers map[string]string, answerSDP []byte, log *slog.Logger) *WhatsAppLeg {
+	var callID string
+	if dialog != nil && dialog.InviteRequest != nil {
+		if c := dialog.InviteRequest.CallID(); c != nil {
+			callID = c.Value()
+		}
+	}
 	l := &WhatsAppLeg{
 		id:           uuid.New().String(),
 		legType:      TypeWhatsAppInbound,
@@ -88,6 +95,7 @@ func NewWhatsAppInboundLeg(dialog *sipgo.DialogServerSession, media *PCMedia, fr
 		from:         from,
 		to:           to,
 		sipHeaders:   headers,
+		callID:       callID,
 		createdAt:    time.Now(),
 		answerCh:     make(chan struct{}),
 		answerSDP:    answerSDP,
@@ -101,8 +109,11 @@ func NewWhatsAppInboundLeg(dialog *sipgo.DialogServerSession, media *PCMedia, fr
 // dialog. Caller drives the INVITE asynchronously and upgrades via
 // ConnectOutbound on 200 OK.
 func NewWhatsAppOutboundPendingLeg(media *PCMedia, from, to string, log *slog.Logger) *WhatsAppLeg {
+	// The leg ID doubles as the INVITE's Call-ID.
+	id := uuid.New().String()
 	l := &WhatsAppLeg{
-		id:        uuid.New().String(),
+		id:        id,
+		callID:    id,
 		legType:   TypeWhatsAppOutbound,
 		state:     StateRinging,
 		media:     media,
@@ -132,6 +143,9 @@ func (l *WhatsAppLeg) ConnectOutbound(dialog *sipgo.DialogClientSession) error {
 	l.media.Start()
 	return nil
 }
+
+// CallID is the SIP Call-ID of the leg's INVITE.
+func (l *WhatsAppLeg) CallID() string { return l.callID }
 
 func (l *WhatsAppLeg) Media() *PCMedia                          { return l.media }
 func (l *WhatsAppLeg) AnswerCh() <-chan struct{}                { return l.answerCh }

@@ -132,6 +132,7 @@ func (s *Server) handleWhatsAppInbound(call *sipmod.InboundCall) {
 		From:       call.From,
 		To:         call.To,
 		SIPHeaders: headers,
+		SIPCallID:  l.CallID(),
 	})
 
 	if !s.awaitInboundAnswer(l, call, l.AnswerCh()) {
@@ -255,10 +256,11 @@ func (s *Server) doCreateWhatsAppOutboundLeg(req CreateLegRequest) (LegView, err
 	s.applyCustomData(l.ID(), req.CustomData)
 
 	s.Bus.Publish(events.LegRinging, &events.LegRingingData{
-		LegScope: events.LegScope{LegID: l.ID(), AppID: l.AppID()},
-		LegType:  string(l.Type()),
-		URI:      req.To,
-		From:     req.From,
+		LegScope:  events.LegScope{LegID: l.ID(), AppID: l.AppID()},
+		LegType:   string(l.Type()),
+		URI:       req.To,
+		From:      req.From,
+		SIPCallID: l.CallID(),
 	})
 
 	go s.driveWhatsAppOutbound(l, media, gatherDone, req)
@@ -283,6 +285,7 @@ func (s *Server) driveWhatsAppOutbound(l *leg.WhatsAppLeg, media *leg.PCMedia, g
 		DigestUsername: req.Auth.Username,
 		Password:       req.Auth.Password,
 		SDPOffer:       sdpOffer,
+		CallID:         l.CallID(),
 	})
 	if err != nil {
 		s.Log.Info("whatsapp outbound: invite failed", "leg_id", l.ID(), "error", err)

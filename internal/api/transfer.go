@@ -378,6 +378,7 @@ func (s *Server) originateForRefer(referrer *leg.SIPLeg, target string, replaces
 	s.setupHoldCallbacks(newLeg)
 
 	inviteOpts := sipmod.InviteOptions{
+		CallID: newLeg.CallID(),
 		OnEarlyMedia: func(remoteSDP *sipmod.SDPMedia, rtpSess *sipmod.RTPSession) {
 			_ = newLeg.SetupEarlyMediaOutbound(remoteSDP, rtpSess)
 			referrer.SendNotifySipfrag(context.Background(), 180, "Ringing", false)
@@ -403,11 +404,12 @@ func (s *Server) originateForRefer(referrer *leg.SIPLeg, target string, replaces
 
 	s.LegMgr.Add(newLeg)
 	s.Bus.Publish(events.LegRinging, &events.LegRingingData{
-		LegScope: events.LegScope{LegID: newLeg.ID(), AppID: newLeg.AppID()},
-		LegType:  string(newLeg.Type()),
-		URI:      target,
-		From:     referFrom,
-		TrunkID:  trunkID,
+		LegScope:  events.LegScope{LegID: newLeg.ID(), AppID: newLeg.AppID()},
+		LegType:   string(newLeg.Type()),
+		URI:       target,
+		From:      referFrom,
+		TrunkID:   trunkID,
+		SIPCallID: newLeg.CallID(),
 	})
 
 	if err := referrer.SendNotifySipfrag(context.Background(), 100, "Trying", false); err != nil {

@@ -112,3 +112,17 @@ func TestWhatsAppLeg_IsLeg(t *testing.T) {
 	// Compile-time check that WhatsAppLeg satisfies the Leg interface.
 	var _ Leg = (*WhatsAppLeg)(nil)
 }
+
+func TestWhatsAppLeg_CallID(t *testing.T) {
+	out := NewWhatsAppOutboundPendingLeg(newTestMedia(t), "from", "to", slog.Default())
+	defer out.Hangup(t.Context())
+	if out.CallID() != out.ID() {
+		t.Errorf("outbound CallID() = %q, want leg id %q", out.CallID(), out.ID())
+	}
+
+	in := NewWhatsAppInboundLeg(nil, newTestMedia(t), "from", "to", nil, nil, slog.Default())
+	defer in.Hangup(t.Context())
+	if in.CallID() != "" {
+		t.Errorf("inbound CallID() without a dialog = %q, want empty", in.CallID())
+	}
+}

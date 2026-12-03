@@ -52,6 +52,7 @@ A **leg** represents one side of a voice call — a SIP dialog, a WebRTC peer co
   "deaf": false,
   "held": false,
   "role": "agent",
+  "sip_call_id": "a84b4c76e66710@pc33.example.com",
   "sip_headers": {
     "X-Correlation-ID": "abc-123",
     "p-asserted-identity": "<sip:+15551234567@carrier.example>"
@@ -80,6 +81,7 @@ A **leg** represents one side of a voice call — a SIP dialog, a WebRTC peer co
 | `sip_headers` | object | Deprecated — `X-`/`P-` headers from the inbound INVITE, the same map as `headers`. Only present on `sip_inbound` legs. Use `headers` for new code. |
 | `headers` | object | Custom protocol headers exposed by the leg's transport — `X-`/`P-` headers from a SIP INVITE, WebSocket handshake, or supplied at outbound dial time. On an inbound INVITE the prefix is matched in any case and each name is reported exactly as received (`x-foo` stays `x-foo`), so look keys up case-insensitively. |
 | `custom_data` | any | Opaque application JSON attached to the leg. Omitted when the leg has none. See [Custom data](#custom-data). |
+| `sip_call_id` | string | SIP Call-ID of the leg's INVITE, present on SIP, inbound SIPREC and WhatsApp legs. On the SIP and WhatsApp legs VoiceBlender dials it equals `id`. Lets you find the leg for a Call-ID seen in carrier or SBC logs (`GET /v1/legs` lists it on every leg). |
 
 ---
 
@@ -4531,6 +4533,7 @@ Event data fields are flattened into the top-level JSON object alongside the env
   "leg_type": "sip_inbound",
   "from": "sip:alice@example.com",
   "to": "sip:bob@example.com",
+  "sip_call_id": "a84b4c76e66710@pc33.example.com",
   "offered_codecs": [
     { "name": "opus", "payload_type": 111, "clock_rate": 48000, "priority": 1 },
     { "name": "PCMU", "payload_type": 0,   "clock_rate": 8000,  "priority": 2 },
@@ -4540,6 +4543,18 @@ Event data fields are flattened into the top-level JSON object alongside the env
 ```
 
 **`offered_codecs`** (inbound SIP only) lists the audio codecs from the remote INVITE's offer SDP, in offer order. `priority` is 1-based and matches the order — lower value = higher priority. Use any `name` from this list as the `codec` field on `POST /v1/legs/{id}/early-media` or `POST /v1/legs/{id}/answer` to force that codec for the answer SDP.
+
+**`sip_call_id`** is the SIP Call-ID of the leg's INVITE. On inbound legs (`sip_inbound`, `siprec_in`, `whatsapp_in`) it is the caller's Call-ID, useful for matching the call against carrier or SBC logs. On legs VoiceBlender dials (`sip_outbound`, including legs dialled for a REFER, and `whatsapp_out`) the INVITE's Call-ID **is the `leg_id`**, so it is known from the moment the leg is created. The same value is on the leg object and on `leg.disconnected`. A parallel-forked INVITE (an AOR with several registered contacts) uses that same Call-ID on every branch, each with its own From tag.
+
+```json
+{
+  "type": "leg.ringing",
+  "leg_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "leg_type": "sip_outbound",
+  "uri": "sip:bob@carrier.example",
+  "sip_call_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+}
+```
 
 **`source_address`** (inbound SIP only) is the transport-layer `host:port` the INVITE arrived on. Use it to decide whether to challenge the call via `POST /v1/legs/{id}/challenge`.
 
@@ -4555,10 +4570,10 @@ All event data uses typed structs with consistent field names. Events scoped to 
 
 | Event | Description | Data Fields |
 |-------|-------------|-------------|
-| `leg.ringing` | SIP or WhatsApp call ringing | `leg_id`, `leg_type` (`sip_inbound`/`sip_outbound`/`whatsapp_in`), `from`, `to` (inbound); `leg_id`, `leg_type`, `uri`, `from` (outbound). `sip_headers` included when `X-`/`P-` headers (in any case) are present, keyed by name as received. `offered_codecs` included on inbound SIP — array of `{name, payload_type, clock_rate, priority}` from the remote SDP offer, in priority order. |
+| `leg.ringing` | SIP or WhatsApp call ringing | `leg_id`, `leg_type` (`sip_inbound`/`sip_outbound`/`whatsapp_in`), `from`, `to` (inbound); `leg_id`, `leg_type`, `uri`, `from` (outbound). `sip_headers` included when `X-`/`P-` headers (in any case) are present, keyed by name as received. `offered_codecs` included on inbound SIP — array of `{name, payload_type, clock_rate, priority}` from the remote SDP offer, in priority order. `sip_call_id` — the INVITE's Call-ID; equal to `leg_id` on SIP/WhatsApp legs VoiceBlender dials. |
 | `leg.early_media` | Outbound leg received 183 Session Progress with SDP; media pipeline active | `leg_id`, `leg_type` |
 | `leg.connected` | Leg answered/connected | `leg_id`, `leg_type` |
-| `leg.disconnected` | Leg hung up | `leg_id`, `cdr`, `quality` (see CDR-style structure below) |
+| `leg.disconnected` | Leg hung up | `leg_id`, `sip_call_id` (SIP-signalled legs), `cdr`, `quality` (see CDR-style structure below) |
 | `leg.joined_room` | Leg added to room | `leg_id`, `room_id` |
 | `leg.left_room` | Leg removed from room | `leg_id`, `room_id` |
 | `leg.muted` | Leg muted | `leg_id` |
@@ -4690,7 +4705,7 @@ The `beep_ms` field is the time from machine detection to beep detection. Use th
 
 #### `leg.disconnected` — CDR-Style Structure
 
-The `leg.disconnected` event uses a `cdr` object for disconnect reason and timing, plus an optional `quality` object for RTP metrics.
+The `leg.disconnected` event uses a `cdr` object for disconnect reason and timing, plus an optional `quality` object for RTP metrics. On SIP-signalled legs it also carries `sip_call_id` (the same value as on [`leg.ringing`](#event-envelope)), so a CDR can be matched against carrier records without keeping the ringing event.
 
 **Answered call with quality metrics:**
 
@@ -4700,6 +4715,7 @@ The `leg.disconnected` event uses a `cdr` object for disconnect reason and timin
   "timestamp": "2026-03-24T14:30:00.123Z",
   "instance_id": "inst-abc",
   "leg_id": "550e8400-e29b-41d4-a716-446655440000",
+  "sip_call_id": "a84b4c76e66710@pc33.example.com",
   "cdr": {
     "reason": "remote_bye",
     "duration_total": 125.43,
