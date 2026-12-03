@@ -386,6 +386,7 @@ type legView struct {
 	Held       bool              `json:"held"`
 	SIPHeaders map[string]string `json:"sip_headers,omitempty"`
 	CustomData json.RawMessage   `json:"custom_data,omitempty"`
+	SIPCallID  string            `json:"sip_call_id,omitempty"`
 }
 
 type roomView struct {

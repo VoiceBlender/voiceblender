@@ -136,6 +136,7 @@ func (s *Server) HandleSIPRECInbound(call *sipmod.InboundCall, signals sipmod.SI
 		SIPHeaders:    l.SIPHeaders(),
 		OfferedCodecs: buildOfferedCodecs(call.RemoteSDP),
 		SourceAddress: call.Request.Source(),
+		SIPCallID:     l.CallID(),
 	})
 
 	if !s.Config.SIPRECAutoAnswer && !s.awaitInboundAnswer(l, call, l.AnswerCh()) {

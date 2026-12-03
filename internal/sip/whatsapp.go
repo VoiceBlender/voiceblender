@@ -70,6 +70,7 @@ type WhatsAppInviteOptions struct {
 	Password       string
 	SDPOffer       []byte
 	Headers        []sip.Header
+	CallID         string // empty = random
 }
 
 type WhatsAppOutboundCall struct {
@@ -104,6 +105,7 @@ func (e *Engine) InviteWhatsApp(ctx context.Context, recipient sip.Uri, opts Wha
 	req.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
 	req.AppendHeader(e.AllowHeader())
 	req.AppendHeader(e.UserAgentHeader())
+	appendCallID(req, opts.CallID)
 
 	from := &sip.FromHeader{Address: sip.Uri{Scheme: "sip", User: fromURIUser, Host: fromHost}}
 	from.Params.Add("tag", sip.GenerateTagN(16))

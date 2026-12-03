@@ -101,3 +101,17 @@ func TestReferIdentity_NoTrunk(t *testing.T) {
 		})
 	}
 }
+
+func TestSIPOutboundPendingLeg_CallIDIsLegID(t *testing.T) {
+	s := referIdentityTestServer(t)
+	l := leg.NewSIPOutboundPendingLeg(s.SIPEngine, nil, s.Log)
+	if l.CallID() != l.ID() {
+		t.Errorf("CallID() = %q, want leg id %q", l.CallID(), l.ID())
+	}
+	if got := s.toLegView(l).SIPCallID; got != l.ID() {
+		t.Errorf("leg view sip_call_id = %q, want leg id %q", got, l.ID())
+	}
+	if got := disconnectData(l, "hangup").SIPCallID; got != l.ID() {
+		t.Errorf("leg.disconnected sip_call_id = %q, want leg id %q", got, l.ID())
+	}
+}

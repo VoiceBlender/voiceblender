@@ -40,7 +40,8 @@ func createActiveTrunk(t *testing.T, baseURL string, regPort int, aor, appID str
 
 // sendRawInvite sends an INVITE addressed to user from cli's socket
 // (127.0.0.1, which also matches the fake registrar's host).
-func sendRawInvite(t *testing.T, cli *rawSIPClient, sipPort int, user string, extra ...sip.Header) {
+// sendRawInvite returns the INVITE's Call-ID.
+func sendRawInvite(t *testing.T, cli *rawSIPClient, sipPort int, user string, extra ...sip.Header) string {
 	t.Helper()
 	offerSDP := []byte(strings.Join([]string{
 		"v=0",
@@ -73,6 +74,7 @@ func sendRawInvite(t *testing.T, cli *rawSIPClient, sipPort int, user string, ex
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	t.Cleanup(cancel)
 	go func() { _, _ = cli.client.Do(ctx, req) }()
+	return cid.Value()
 }
 
 // TestTrunk_SIPRegister_InboundInheritsAppID pins that an inbound call arriving

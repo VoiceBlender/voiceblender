@@ -97,6 +97,7 @@ func (e *Engine) inviteFork(ctx context.Context, recipient sip.Uri, opts InviteO
 		}))
 		req.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
 		req.AppendHeader(e.AllowHeader())
+		appendCallID(req, opts.CallID)
 		toURI := recipient
 		req.AppendHeader(&sip.ToHeader{Address: toURI})
 		// Called per branch, so each forked INVITE gets its own From tag.

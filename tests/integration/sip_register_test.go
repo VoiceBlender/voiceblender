@@ -552,6 +552,11 @@ func TestSIPRegister_Fork(t *testing.T) {
 	if r1.cli == r2.cli {
 		t.Fatal("both INVITEs arrived on the same raw client — fork did not happen")
 	}
+	for _, r := range []recv{r1, r2} {
+		if got := r.e.req.CallID().Value(); got != outbound.ID {
+			t.Errorf("forked INVITE Call-ID = %q, want leg id %q", got, outbound.ID)
+		}
+	}
 
 	// Pick cli2 as the answerer; the other one is the loser.
 	var winner, loser recv
