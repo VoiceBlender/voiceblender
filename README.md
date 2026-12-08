@@ -61,6 +61,9 @@ go build -o voiceblender ./cmd/voiceblender
 
 # Or run directly
 go run ./cmd/voiceblender
+
+# Cross-compile release binaries with voxlock (CUDA on Linux) into dist/; make package also archives them
+make build-all
 ```
 
 The REST API listens on `:8080` and SIP on `127.0.0.1:5060` by default. All configuration is

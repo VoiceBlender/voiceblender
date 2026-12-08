@@ -1,4 +1,4 @@
-.PHONY: build run openapi asyncapi specs lint-specs clean vet test test-integration test-interop test-benchmark test-all download-greetings gen-human-greetings gen-noisy-greetings docker docker-push moq-web-client build-cuda docker-cuda docker-push-cuda
+.PHONY: build run openapi asyncapi specs lint-specs clean vet test test-integration test-interop test-benchmark test-all download-greetings gen-human-greetings gen-noisy-greetings docker docker-push moq-web-client build-cuda docker-cuda docker-push-cuda build-all package
 
 BINARY   = voiceblender
 ENV_FILE = voiceblender.env
@@ -7,6 +7,12 @@ TAG      = $(shell git describe --tags --always)
 REDOCLY_IMAGE ?= redocly/cli:2.2.0
 VOXLOCK_DIR ?= ../voxlock-go
 VOXLOCK_CTX = --build-context voxlock=$(VOXLOCK_DIR)
+PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
+DIST_DIR  ?= dist
+VERSION   ?= $(TAG)
+# The CUDA loader is Linux-only; other platforms get the CPU voxlock filter.
+DIST_TAGS_LINUX ?= cuda
+DIST_TAGS       ?= voxlock
 
 # TAGS=voxlock compiles in the voxlock filter.
 build:
@@ -16,6 +22,37 @@ build:
 # longer static.
 build-cuda:
 	go build -tags cuda -o $(BINARY) ./cmd/voiceblender
+
+# Mirrors the binaries job in .github/workflows/build.yml, plus voxlock.
+build-all:
+	@set -e; for p in $(PLATFORMS); do \
+		os=$${p%/*}; arch=$${p#*/}; ext=; tags='$(DIST_TAGS)'; \
+		if [ "$$os" = windows ]; then ext=.exe; fi; \
+		if [ "$$os" = linux ]; then tags='$(DIST_TAGS_LINUX)'; fi; \
+		out=$(DIST_DIR)/$${os}_$${arch}/$(BINARY)$$ext; \
+		echo "build $$out (tags: $$tags)"; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -tags "$$tags" \
+			-ldflags "-s -w -X main.version=$(VERSION)" -o $$out ./cmd/voiceblender; \
+	done
+
+package: build-all
+	@set -e; for p in $(PLATFORMS); do \
+		os=$${p%/*}; arch=$${p#*/}; dir=$(DIST_DIR)/$${os}_$${arch}; \
+		base=$(BINARY)_$(VERSION)_$${os}_$${arch}; \
+		cp LICENSE README.md $$dir/; \
+		cp $(VOXLOCK_DIR)/LICENSE $$dir/LICENSE.voxlock-go; \
+		cp $(VOXLOCK_DIR)/NOTICE $$dir/NOTICE.voxlock-go; \
+		docs="LICENSE README.md LICENSE.voxlock-go NOTICE.voxlock-go"; \
+		if [ "$$os" = windows ]; then \
+			archive=$$base.zip; \
+			(cd $$dir && zip -q ../$$archive $(BINARY).exe $$docs); \
+		else \
+			archive=$$base.tar.gz; \
+			tar -C $$dir -czf $(DIST_DIR)/$$archive $(BINARY) $$docs; \
+		fi; \
+		(cd $(DIST_DIR) && sha256sum $$archive > $$archive.sha256); \
+		echo "package $(DIST_DIR)/$$archive"; \
+	done
 
 run: build
 	env $$(cat $(ENV_FILE) | grep -v '^\s*\#' | xargs) ./$(BINARY)
@@ -117,3 +154,4 @@ docker-push-master: docker
 
 clean:
 	rm -f $(BINARY) openapi-gen
+	rm -rf $(DIST_DIR)

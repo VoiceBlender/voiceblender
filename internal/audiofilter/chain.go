@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/VoiceBlender/voiceblender/internal/mixer"
 )
@@ -135,7 +136,10 @@ func Build(src io.Reader, srcRate, dstRate int, specs []Spec) (*Reader, error) {
 	if err != nil {
 		return nil, err
 	}
-	srcSamples := c.hop*srcRate/c.work + 8
+	// One leg frame per source read, whatever the block: a source that fills
+	// the whole buffer before returning would otherwise hold audio back by up
+	// to a frame and release two blocks at once, which the mixer drops.
+	srcSamples := srcRate * mixer.Ptime / 1000
 	return &Reader{
 		src:     src,
 		c:       c,
@@ -143,15 +147,22 @@ func Build(src io.Reader, srcRate, dstRate int, specs []Spec) (*Reader, error) {
 		dstRate: dstRate,
 		specs:   append([]Spec(nil), specs...),
 		srcBuf:  make([]byte, srcSamples*2),
-		inSamp:  make([]int16, 0, srcSamples),
+		inSamp:  make([]int16, 0, srcSamples+1),
 		rsIn:    make([]int16, 0, c.hop+64),
 		acc:     make([]int16, c.hop*2),
 		block:   make([]int16, c.hop),
 		rsOut:   make([]int16, 0, c.hop*dstRate/c.work+64),
 		out:     make([]byte, 0, c.hop*4),
 		fade:    1,
+		blockMs: blockMs(c),
 	}, nil
 }
+
+func blockMs(c *chain) int32 { return int32(c.hop * 1000 / c.work) }
+
+// BlockMs is the length of the chain's block: its output reaches the reader a
+// block at a time.
+func (r *Reader) BlockMs() int { return int(atomic.LoadInt32(&r.blockMs)) }
 
 // Reader decouples three framings that do not line up: the source delivers
 // arbitrary byte counts, stages need whole blocks at the working rate, and the
@@ -203,6 +214,8 @@ type Reader struct {
 
 	done bool
 	err  error
+
+	blockMs int32
 }
 
 // Close releases the stages, returning whatever they hold — a denoise stage
@@ -384,6 +397,7 @@ func (r *Reader) swapPending() {
 	r.specs = r.pendingSpecs
 	r.pending, r.pendingSpecs = nil, nil
 	r.fadingOut = false
+	atomic.StoreInt32(&r.blockMs, blockMs(r.c))
 
 	r.accN = 0
 	if cap(r.acc) < r.c.hop*2 {
@@ -397,11 +411,6 @@ func (r *Reader) swapPending() {
 		r.block = r.block[:r.c.hop]
 	}
 	r.rsIn, r.rsOut = r.rsIn[:0], r.rsOut[:0]
-	if want := (r.c.hop*r.srcRate/r.c.work + 8) * 2; cap(r.srcBuf) < want {
-		r.srcBuf = make([]byte, want)
-	} else {
-		r.srcBuf = r.srcBuf[:want]
-	}
 
 	// The old chain keeps its resamplers only when they were not handed over.
 	if old.inRS == r.c.inRS {
