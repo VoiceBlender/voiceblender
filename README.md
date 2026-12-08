@@ -30,6 +30,7 @@ A Go voice engine that connects SIP, WebRTC, WhatsApp, WebSocket and other call 
 - **Room bridging** -- connect two rooms with configurable direction
 - **Audio routing matrix** -- role-based who-hears-whom for whisper, barge-in and supervisor monitoring
 - **Audio filters** -- per-leg denoise, band-pass, gain and voice effects (robotic, vocoder, pitch)
+- **Voice isolation** -- keep the caller and remove other voices behind them (`voxlock`), on the CPU or an NVIDIA GPU
 - **Comfort noise** -- optional per-room background noise
 - **DTMF & Real-Time Text** -- RFC 4733 telephone-events and T.140 text
 - **Recording** -- per-leg, per-room or multi-track WAV with pause/resume and S3/GCS upload
@@ -60,6 +61,9 @@ go build -o voiceblender ./cmd/voiceblender
 
 # Or run directly
 go run ./cmd/voiceblender
+
+# Cross-compile release binaries with voxlock (CUDA on Linux) into dist/; make package also archives them
+make build-all
 ```
 
 The REST API listens on `:8080` and SIP on `127.0.0.1:5060` by default. All configuration is

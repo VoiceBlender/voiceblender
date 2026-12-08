@@ -49,11 +49,32 @@ const (
 	// slowed down; egress is kept equally shallow so a stalled writer costs a
 	// dropped frame instead of accumulating mouth-to-ear latency.
 	liveQueueDepth = 3
+	// maxBlockQueueDepth bounds the deeper queue a BlockSource gets.
+	maxBlockQueueDepth = 8
 	// playbackQueueDepth gives internally generated sources slack to absorb a
 	// burst. They are mixer-clocked (see MarkMixerClocked), so the depth is
 	// headroom, not a drop threshold.
 	playbackQueueDepth = 50
 )
+
+// BlockSource is a participant reader that produces its audio a block of
+// BlockMs at a time, handing a block's frames over back to back. The block
+// length may change while audio flows.
+type BlockSource interface {
+	BlockMs() int
+}
+
+// queueDepth is how many frames a live participant may queue before the oldest
+// is dropped. A block arrives all at once, so it needs room for the whole block
+// on top of the usual margin, or the margin is spent before the next tick. A
+// block that is not whole frames straddles them, so it can complete one more.
+func queueDepth(blockMs int) int {
+	frames := (blockMs + Ptime - 1) / Ptime
+	if blockMs > 0 && blockMs%Ptime != 0 && Ptime%blockMs != 0 {
+		frames++
+	}
+	return min(liveQueueDepth+max(frames-1, 0), maxBlockQueueDepth)
+}
 
 func ValidSampleRate(rate int) bool {
 	return rate == 8000 || rate == 16000 || rate == 48000
@@ -419,11 +440,15 @@ func (m *Mixer) ClearParticipantOutTap(id string) {
 // the returned pointer; the rest may ignore it.
 func (m *Mixer) AddParticipant(id string, reader io.Reader, writer io.Writer) *Participant {
 	gw := &guardedWriter{w: writer}
+	depth := liveQueueDepth
+	if _, ok := reader.(BlockSource); ok {
+		depth = maxBlockQueueDepth
+	}
 	p := &Participant{
 		ID:       id,
 		Reader:   reader,
 		Writer:   gw,
-		incoming: make(chan []byte, liveQueueDepth),
+		incoming: make(chan []byte, depth),
 		outgoing: make(chan []byte, liveQueueDepth),
 		inject:   make(chan []byte, liveQueueDepth),
 		done:     make(chan struct{}),
@@ -456,6 +481,16 @@ func (p *Participant) MarkOwnerClosesEgress() {
 // Queued is the number of this participant's frames waiting for a mix tick.
 func (p *Participant) Queued() int {
 	return len(p.incoming)
+}
+
+// Dropped is how many of this participant's frames a full queue has discarded.
+func (p *Participant) Dropped() uint64 {
+	return p.dropped.Load()
+}
+
+// Starved is how many mix ticks found this participant's queue empty.
+func (p *Participant) Starved() uint64 {
+	return p.starved.Load()
 }
 
 // MarkMixerClocked makes the mixer this source's clock. See mixerClocked.
@@ -732,6 +767,7 @@ var errStopped = errors.New("participant stopped")
 func (m *Mixer) readLoop(p *Participant, stopCh <-chan struct{}) {
 	defer m.recoverParticipant(p, "readLoop")
 	buf := make([]byte, m.frameSizeBytes)
+	blocks, _ := p.Reader.(BlockSource)
 	for {
 		select {
 		case <-stopCh:
@@ -776,6 +812,15 @@ func (m *Mixer) readLoop(p *Participant, stopCh <-chan struct{}) {
 		}
 
 		// Buffer the frame. If full, drop oldest to prevent lag.
+		if blocks != nil {
+			for depth := queueDepth(blocks.BlockMs()); len(p.incoming) >= depth; {
+				select {
+				case <-p.incoming:
+					p.dropped.Add(1)
+				default:
+				}
+			}
+		}
 		select {
 		case p.incoming <- frame:
 		case <-p.done:
@@ -1107,6 +1152,18 @@ func clamp16(s int32) int16 {
 		return math.MinInt16
 	}
 	return int16(s)
+}
+
+// ParticipantDropped reports how many of a participant's frames a full queue
+// has discarded.
+func (m *Mixer) ParticipantDropped(id string) (uint64, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.participants[id]
+	if !ok {
+		return 0, false
+	}
+	return p.dropped.Load(), true
 }
 
 // ParticipantFeed reports how many frames a participant's source has produced
