@@ -232,6 +232,34 @@ info:
           group: Media & codecs
           default: "0"
           description: 'WebSocket ingress playout lead in ms (0 = disabled passthrough). Applies to every websocket leg and room WS participant. Non-zero also enables clock-drift compensation, which absorbs the producer/mixer rate difference during pauses instead of punching a 20ms hole in the mix. Size it to the transport''s worst-case stall, not to the drift: 40-80 suits a healthy link, and every millisecond is added one-way latency.'
+        - name: VOXLOCK_MODEL
+          group: Media & codecs
+          default: ""
+          description: 'Path to the VoxLock weights (voxlock.bin) for the voxlock filter. Empty, or a build without -tags voxlock or -tags cuda, leaves the filter off: legs that request it run unfiltered.'
+        - name: VOXLOCK_INT8
+          group: Media & codecs
+          default: "true"
+          description: Run the voxlock filter's CPU calls with int8 weights, on CPUs with AVX2. Others use fp32.
+        - name: VOXLOCK_FRAME_MS
+          group: Media & codecs
+          default: "16"
+          description: Audio per voxlock pass, a multiple of 8 from 8 to 80. Longer frames cost less per call and add their length to the leg's latency. Any other value leaves the filter off.
+        - name: VOXLOCK_GPU
+          group: Media & codecs
+          default: auto
+          description: auto runs voxlock calls on an NVIDIA GPU when the binary was built with -tags cuda and the host has one; off keeps them on the CPU.
+        - name: VOXLOCK_GPU_DEVICE
+          group: Media & codecs
+          default: "0"
+          description: Ordinal of the GPU voxlock uses.
+        - name: VOXLOCK_GPU_MAX_CALLS
+          group: Media & codecs
+          default: "64"
+          description: Calls the GPU takes at once; calls beyond it run on the CPU.
+        - name: VOXLOCK_PLAYOUT_MS
+          group: Media & codecs
+          default: "80"
+          description: 'How far behind the mixer plays a leg running voxlock, 0 to 500 ms. A pass held up by a busy GPU for less than this costs no audio and no lasting latency; the leg reads through what piled up and the lead refills. 0 plays the leg as soon as it is processed, so a late pass leaves a gap. The delay is constant: this plus VOXLOCK_FRAME_MS plus 24 ms. Any other value leaves the filter off.'
         - name: COMFORT_NOISE_ENABLED
           group: Media & codecs
           default: "true"

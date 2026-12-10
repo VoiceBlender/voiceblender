@@ -6092,7 +6092,7 @@ listening again. The leg's first talker is the one kept, so it suits a leg with 
 | | `voxlock` |
 |---|---|
 | CPU per leg | ~2.4 ms per 10 ms of audio, int8 (about 85 times `denoise_gtcrn`) |
-| Delay | `VOXLOCK_FRAME_MS` (16 ms) plus 24 ms |
+| Delay | constant: `VOXLOCK_PLAYOUT_MS` (80 ms) plus `VOXLOCK_FRAME_MS` (16 ms) plus 24 ms |
 | Sample rates | 8 or 16 kHz; a 48 kHz room runs it at 16 kHz, like `denoise_gtcrn` |
 | GPU | an NVIDIA GPU takes up to `VOXLOCK_GPU_MAX_CALLS` calls, the rest run on the CPU |
 
@@ -6112,6 +6112,14 @@ frame rather than dropping their audio, and counts in
 |---|---|---|---|
 | 16 | 96 | 11 ms | ~51 ms |
 | 40 | 128 | 15 ms | ~79 ms |
+
+A pass can still be held up now and then, while the GPU or the host is busy with something else.
+The mixer therefore plays a `voxlock` leg `VOXLOCK_PLAYOUT_MS` (80 ms) behind, on top of the
+latency above. A hold shorter than that drains the lead instead of leaving a gap, and the leg
+then reads through the audio that piled up meanwhile, which refills it. The leg's delay stays
+where it started, however long the call. A longer hold loses its excess, cut in the next pause
+where there is one. With `VOXLOCK_PLAYOUT_MS=0` the leg plays as soon as each pass is done, and
+every late pass leaves a gap.
 
 `voxlock` does nothing for answering-machine detection, which hears a greeting before the 3 s of
 speech the filter waits for, so AMD skips it. It can follow `denoise` or `denoise_gtcrn` in a chain,

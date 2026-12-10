@@ -108,3 +108,37 @@ func TestReaderBlockMsFollowsTheChain(t *testing.T) {
 		t.Errorf("BlockMs after the change = %d, want 80", got)
 	}
 }
+
+type playoutStage struct {
+	gainStage
+	ms int
+}
+
+func (s *playoutStage) PlayoutMs() int { return s.ms }
+
+// TestReaderPlayoutMsFollowsTheChain: the Reader reports the largest lead any
+// stage asks for, and follows a mid-call chain change.
+func TestReaderPlayoutMsFollowsTheChain(t *testing.T) {
+	for name, ms := range map[string]int{"lead40": 40, "lead80": 80} {
+		Register(name, Descriptor{New: func(int, Params) (Stage, error) {
+			return &playoutStage{gainStage: gainStage{gain: 1}, ms: ms}, nil
+		}})
+		defer Unregister(name)
+	}
+
+	src := &chunkSource{data: toBytes(tone(32000, 16000, 440, 8000)), n: 640}
+	r, err := Build(src, 16000, 16000, []Spec{{Type: "lead40"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.PlayoutMs(); got != 40 {
+		t.Fatalf("PlayoutMs = %d, want 40", got)
+	}
+	if err := r.SetFilters([]Spec{{Type: "lead80"}, {Type: "lead40"}}); err != nil {
+		t.Fatal(err)
+	}
+	readAll(t, r, 640)
+	if got := r.PlayoutMs(); got != 80 {
+		t.Errorf("PlayoutMs after the change = %d, want 80", got)
+	}
+}

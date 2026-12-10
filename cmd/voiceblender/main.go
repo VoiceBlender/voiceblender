@@ -101,6 +101,7 @@ func main() {
 		GPU:         cfg.VoxlockGPU,
 		GPUDevice:   cfg.VoxlockGPUDevice,
 		GPUMaxCalls: cfg.VoxlockGPUMaxCalls,
+		PlayoutMs:   cfg.VoxlockPlayoutMs,
 	}); err != nil {
 		log.Error("audio voxlock unavailable; legs requesting it will run unfiltered", "error", err)
 	} else {

@@ -50,6 +50,10 @@ type Config struct {
 	GPUDevice int
 	// GPUMaxCalls is how many calls the GPU takes; the rest run on the CPU.
 	GPUMaxCalls int
+	// PlayoutMs is how far behind the mixer plays a leg running the filter,
+	// so a pass that runs late, waiting on a busy GPU, costs no audio and no
+	// lasting latency. 0 plays it as soon as it is ready.
+	PlayoutMs int
 }
 
 var (
@@ -148,6 +152,13 @@ func (s *stage) FrameSamples() int {
 
 // Process leaves the frame untouched on error: a degraded but audible leg
 // beats a dead one.
+func (s *stage) PlayoutMs() int {
+	if s.st == nil {
+		return 0
+	}
+	return s.st.playout
+}
+
 func (s *stage) Process(frame []int16) {
 	if s.st == nil {
 		return
@@ -171,6 +182,16 @@ type errRate struct{ got int }
 
 func (e errRate) Error() string {
 	return Name + " runs at 8000 or 16000 Hz, chain resolved to " + strconv.Itoa(e.got)
+}
+
+// maxPlayoutMs matches the most the mixer holds for a leg.
+const maxPlayoutMs = 500
+
+func validPlayoutMs(ms int) error {
+	if ms < 0 || ms > maxPlayoutMs {
+		return fmt.Errorf("%s playout must be 0 to %d ms, got %d", Name, maxPlayoutMs, ms)
+	}
+	return nil
 }
 
 func validFrameMs(ms int) error {

@@ -19,6 +19,10 @@ type streamBuffer struct {
 	closed   bool
 	nextRead time.Time
 	pace     time.Duration
+	// lastRead is when the last read returned; catchingUp is set while a
+	// consumer that stalled reads through its backlog.
+	lastRead   time.Time
+	catchingUp bool
 }
 
 func newStreamBuffer(capBytes int, frameMs int) *streamBuffer {
@@ -49,7 +53,7 @@ func (sb *streamBuffer) Read(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
-	sb.awaitSlot()
+	sb.awaitSlot(len(p))
 
 	sb.mu.Lock()
 	for len(sb.buf) < len(p) && !sb.closed {
@@ -62,6 +66,7 @@ func (sb *streamBuffer) Read(p []byte) (int, error) {
 	n := copy(p, sb.buf)
 	remaining := copy(sb.buf, sb.buf[n:])
 	sb.buf = sb.buf[:remaining]
+	sb.lastRead = time.Now()
 	sb.mu.Unlock()
 
 	return n, nil
@@ -72,22 +77,45 @@ func (sb *streamBuffer) Read(p []byte) (int, error) {
 // interval for that read's own cost plus the sleep's overshoot, and a few
 // hundred microseconds per frame accumulates into a whole frame missed roughly
 // once a second — which the mixer fills with a 20ms hole. Single-reader only.
-func (sb *streamBuffer) awaitSlot() {
+func (sb *streamBuffer) awaitSlot(frame int) {
 	if sb.pace <= 0 {
 		return
 	}
+	backlog, lastRead := sb.consumerState(frame)
 	now := time.Now()
 	switch {
 	case sb.nextRead.IsZero():
 		sb.nextRead = now
 	case now.Before(sb.nextRead):
+		sb.catchingUp = false
 		time.Sleep(sb.nextRead.Sub(now))
 	case now.Sub(sb.nextRead) > sb.pace:
-		// More than a frame late: the consumer stalled, so resync instead of
-		// firing a catch-up burst that the mixer would only drop.
-		sb.nextRead = now
+		// More than a frame late. Audio the producer sent late sets the pace
+		// afresh. A consumer that stalled, such as a filter waiting on a GPU,
+		// reads back to back through what piled up meanwhile, or every stall
+		// would stay on as latency for the rest of the call.
+		if now.Sub(lastRead) > sb.pace {
+			sb.catchingUp = true
+		}
+		if !sb.catchingUp || backlog == 0 {
+			sb.catchingUp = false
+			sb.nextRead = now
+		} else if from := now.Add(-backlog); from.After(sb.nextRead) {
+			sb.nextRead = from
+		}
 	}
 	sb.nextRead = sb.nextRead.Add(sb.pace)
+}
+
+// consumerState reports how long the frames queued beyond the next one take
+// to play, not counting a playout lead, and when the last read returned.
+func (sb *streamBuffer) consumerState(frame int) (backlog time.Duration, lastRead time.Time) {
+	sb.mu.Lock()
+	defer sb.mu.Unlock()
+	if n := (len(sb.buf) - 0) / frame; n > 1 {
+		backlog = time.Duration(n-1) * sb.pace
+	}
+	return backlog, sb.lastRead
 }
 
 // tryRead is a non-blocking variant: returns 0 when fewer than len(p)

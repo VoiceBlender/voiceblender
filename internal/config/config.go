@@ -166,6 +166,7 @@ type Config struct {
 	VoxlockGPU         bool
 	VoxlockGPUDevice   int
 	VoxlockGPUMaxCalls int
+	VoxlockPlayoutMs   int
 
 	// Codecs is the engine's supported codec list, ordered by preference. Used
 	// for both outbound offer construction and inbound offer/answer matching —
@@ -324,6 +325,7 @@ func Load() Config {
 		VoxlockGPU:         !strings.EqualFold(envOr("VOXLOCK_GPU", "auto"), "off"),
 		VoxlockGPUDevice:   envInt("VOXLOCK_GPU_DEVICE", 0),
 		VoxlockGPUMaxCalls: envInt("VOXLOCK_GPU_MAX_CALLS", 64),
+		VoxlockPlayoutMs:   envInt("VOXLOCK_PLAYOUT_MS", 80),
 
 		Codecs: parseCodecList(os.Getenv("SIP_CODECS"), []codec.CodecType{codec.CodecPCMU, codec.CodecPCMA}),
 

@@ -183,13 +183,13 @@ func TestLoad_AMRWB(t *testing.T) {
 }
 
 func TestLoad_Voxlock(t *testing.T) {
-	for _, key := range []string{"VOXLOCK_MODEL", "VOXLOCK_INT8", "VOXLOCK_FRAME_MS", "VOXLOCK_GPU", "VOXLOCK_GPU_DEVICE", "VOXLOCK_GPU_MAX_CALLS"} {
+	for _, key := range []string{"VOXLOCK_MODEL", "VOXLOCK_INT8", "VOXLOCK_FRAME_MS", "VOXLOCK_GPU", "VOXLOCK_GPU_DEVICE", "VOXLOCK_GPU_MAX_CALLS", "VOXLOCK_PLAYOUT_MS"} {
 		t.Setenv(key, "")
 	}
 	cfg := Load()
-	if cfg.VoxlockModel != "" || !cfg.VoxlockInt8 || cfg.VoxlockFrameMs != 16 || !cfg.VoxlockGPU || cfg.VoxlockGPUDevice != 0 || cfg.VoxlockGPUMaxCalls != 64 {
-		t.Errorf("defaults: model %q int8 %v frame %d gpu %v device %d calls %d", cfg.VoxlockModel, cfg.VoxlockInt8,
-			cfg.VoxlockFrameMs, cfg.VoxlockGPU, cfg.VoxlockGPUDevice, cfg.VoxlockGPUMaxCalls)
+	if cfg.VoxlockModel != "" || !cfg.VoxlockInt8 || cfg.VoxlockFrameMs != 16 || !cfg.VoxlockGPU || cfg.VoxlockGPUDevice != 0 || cfg.VoxlockGPUMaxCalls != 64 || cfg.VoxlockPlayoutMs != 80 {
+		t.Errorf("defaults: model %q int8 %v frame %d gpu %v device %d calls %d playout %d", cfg.VoxlockModel, cfg.VoxlockInt8,
+			cfg.VoxlockFrameMs, cfg.VoxlockGPU, cfg.VoxlockGPUDevice, cfg.VoxlockGPUMaxCalls, cfg.VoxlockPlayoutMs)
 	}
 	t.Setenv("VOXLOCK_MODEL", "/models/voxlock.bin")
 	t.Setenv("VOXLOCK_INT8", "false")
@@ -197,8 +197,9 @@ func TestLoad_Voxlock(t *testing.T) {
 	t.Setenv("VOXLOCK_GPU", "OFF")
 	t.Setenv("VOXLOCK_GPU_DEVICE", "1")
 	t.Setenv("VOXLOCK_GPU_MAX_CALLS", "128")
+	t.Setenv("VOXLOCK_PLAYOUT_MS", "0")
 	cfg = Load()
-	if cfg.VoxlockModel != "/models/voxlock.bin" || cfg.VoxlockInt8 || cfg.VoxlockFrameMs != 40 || cfg.VoxlockGPU || cfg.VoxlockGPUDevice != 1 || cfg.VoxlockGPUMaxCalls != 128 {
+	if cfg.VoxlockModel != "/models/voxlock.bin" || cfg.VoxlockInt8 || cfg.VoxlockFrameMs != 40 || cfg.VoxlockGPU || cfg.VoxlockGPUDevice != 1 || cfg.VoxlockGPUMaxCalls != 128 || cfg.VoxlockPlayoutMs != 0 {
 		t.Errorf("overrides not applied: %+v", cfg)
 	}
 }

@@ -17,6 +17,7 @@ const Compiled = true
 type kernel struct {
 	model   *vl.Model
 	frames  int
+	playout int
 	backend string
 
 	gpu      *gpu // nil on the CPU alone
@@ -42,6 +43,9 @@ func newKernel(c Config) (*kernel, error) {
 	if err := validFrameMs(c.FrameMs); err != nil {
 		return nil, err
 	}
+	if err := validPlayoutMs(c.PlayoutMs); err != nil {
+		return nil, err
+	}
 	m, err := vl.LoadModelFile(c.Model)
 	if err != nil {
 		return nil, fmt.Errorf("load voxlock weights: %w", err)
@@ -50,7 +54,7 @@ func newKernel(c Config) (*kernel, error) {
 	if c.Int8 && m.Quantize() {
 		cpu = "CPU int8"
 	}
-	k := &kernel{model: m, frames: c.FrameMs / 8, free: map[int][]*vl.LiveStream{}, backend: cpu}
+	k := &kernel{model: m, frames: c.FrameMs / 8, playout: c.PlayoutMs, free: map[int][]*vl.LiveStream{}, backend: cpu}
 	probe, err := k.newStream(16000)
 	if err != nil {
 		return nil, fmt.Errorf("create stream: %w", err)
@@ -168,16 +172,17 @@ func (k *kernel) acquire(rate int) (*stream, error) {
 		k.built++
 		k.mu.Unlock()
 	}
-	return &stream{k: k, l: l, b: b, rate: rate, frame: l.FrameSize()}, nil
+	return &stream{k: k, l: l, b: b, rate: rate, frame: l.FrameSize(), playout: k.playout}, nil
 }
 
 // stream is one leg's state, driven from that leg's audio goroutine only.
 type stream struct {
-	k     *kernel
-	l     *vl.LiveStream
-	b     *vl.Batcher // nil on the CPU
-	rate  int
-	frame int
+	k       *kernel
+	l       *vl.LiveStream
+	b       *vl.Batcher // nil on the CPU
+	rate    int
+	frame   int
+	playout int
 }
 
 func (s *stream) process(frame []int16) error {

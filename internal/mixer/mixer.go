@@ -14,6 +14,7 @@ import (
 
 	"github.com/VoiceBlender/voiceblender/internal/comfortnoise"
 	"github.com/VoiceBlender/voiceblender/internal/metrics"
+	"github.com/VoiceBlender/voiceblender/internal/speaking"
 )
 
 var errWriterClosed = errors.New("writer closed")
@@ -51,6 +52,14 @@ const (
 	liveQueueDepth = 3
 	// maxBlockQueueDepth bounds the deeper queue a BlockSource gets.
 	maxBlockQueueDepth = 8
+	// maxPlayoutFrames caps a PlayoutSource's lead.
+	maxPlayoutFrames = 25
+	// speechOverrunFrames is how far past its lead a PlayoutSource may queue
+	// speech before the oldest is dropped. Below that it waits for a pause.
+	speechOverrunFrames = 10
+	// sourceQueueCap is the queue a BlockSource or PlayoutSource is given, room
+	// for any depth either can reach.
+	sourceQueueCap = 64
 	// playbackQueueDepth gives internally generated sources slack to absorb a
 	// burst. They are mixer-clocked (see MarkMixerClocked), so the depth is
 	// headroom, not a drop threshold.
@@ -74,6 +83,48 @@ func queueDepth(blockMs int) int {
 		frames++
 	}
 	return min(liveQueueDepth+max(frames-1, 0), maxBlockQueueDepth)
+}
+
+// PlayoutSource is a participant reader whose audio can arrive up to
+// PlayoutMs late at a time, and then all at once. The mixer plays it that far
+// behind, so a late spell drains the queue instead of leaving a gap and the
+// catch-up refills it. The lead may change while audio flows.
+type PlayoutSource interface {
+	PlayoutMs() int
+}
+
+func playoutFrames(ms int) int {
+	return min((ms+Ptime-1)/Ptime, maxPlayoutFrames)
+}
+
+// queueLimit is how many frames a live participant may queue before the
+// oldest is dropped. A PlayoutSource also has room for its lead and for speech
+// held until a pause lets it be trimmed.
+func queueLimit(blockMs, playoutMs int) int {
+	depth := queueDepth(blockMs)
+	if lead := playoutFrames(playoutMs); lead > 0 {
+		return lead + depth + speechOverrunFrames
+	}
+	return depth
+}
+
+// leadWindowTicks is how long the queue of a PlayoutSource is watched for
+// audio it holds beyond its lead.
+const leadWindowTicks = 50
+
+// frameIsQuiet reports whether a frame is below the speech threshold, so
+// dropping it is inaudible.
+func frameIsQuiet(frame []byte) bool {
+	n := len(frame) / 2
+	if n == 0 {
+		return true
+	}
+	var sum float64
+	for i := range n {
+		v := float64(int16(binary.LittleEndian.Uint16(frame[2*i:])))
+		sum += v * v
+	}
+	return math.Sqrt(sum/float64(n)) < speaking.Threshold
 }
 
 func ValidSampleRate(rate int) bool {
@@ -116,6 +167,17 @@ type Participant struct {
 	starved    atomic.Uint64
 	shortReads atomic.Uint64
 	dropped    atomic.Uint64 // drop-oldest on a full queue
+	trimmed    atomic.Uint64 // quiet frames dropped to shed delay
+
+	// lead is the playout lead, in frames, the queue has been built up to;
+	// lowest is the shortest the queue has been since lowTicks began. Only the
+	// mix tick uses them.
+	lead     int
+	lowest   int
+	lowTicks int
+	// surplus is how many quiet frames the read loop may still drop: what
+	// the queue held beyond the lead all through the last window.
+	surplus atomic.Int32
 
 	// concealGaps has the mix tick conceal an empty queue. See MarkConcealGaps.
 	concealGaps  atomic.Bool
@@ -441,8 +503,10 @@ func (m *Mixer) ClearParticipantOutTap(id string) {
 func (m *Mixer) AddParticipant(id string, reader io.Reader, writer io.Writer) *Participant {
 	gw := &guardedWriter{w: writer}
 	depth := liveQueueDepth
-	if _, ok := reader.(BlockSource); ok {
-		depth = maxBlockQueueDepth
+	_, blocks := reader.(BlockSource)
+	_, playout := reader.(PlayoutSource)
+	if blocks || playout {
+		depth = sourceQueueCap
 	}
 	p := &Participant{
 		ID:       id,
@@ -486,6 +550,46 @@ func (p *Participant) Queued() int {
 // Dropped is how many of this participant's frames a full queue has discarded.
 func (p *Participant) Dropped() uint64 {
 	return p.dropped.Load()
+}
+
+// holdForLead reports whether the mix tick must leave p's queue alone while it
+// builds up to the playout lead: at the start, after the lead grows, and after
+// the queue ran dry.
+func (p *Participant) holdForLead() bool {
+	ps, ok := p.Reader.(PlayoutSource)
+	if !ok {
+		return false
+	}
+	want := playoutFrames(ps.PlayoutMs())
+	if want <= p.lead || len(p.incoming) >= want {
+		p.lead = want
+		return false
+	}
+	return true
+}
+
+// watchLead finds audio p's queue has held beyond its lead for a whole window,
+// which only adds delay, and lets the read loop trim it from the next pause.
+// After a frame is taken a queue at its lead holds one frame less.
+func (p *Participant) watchLead() {
+	if p.lead == 0 {
+		return
+	}
+	level := len(p.incoming)
+	if p.lowTicks == 0 || level < p.lowest {
+		p.lowest = level
+	}
+	if p.lowTicks++; p.lowTicks < leadWindowTicks {
+		return
+	}
+	p.surplus.Store(int32(max(p.lowest-(p.lead-1), 0)))
+	p.lowTicks = 0
+}
+
+// Trimmed is how many quiet frames were dropped to bring the queue back to its
+// playout lead. Unlike Dropped, none of them is heard missing.
+func (p *Participant) Trimmed() uint64 {
+	return p.trimmed.Load()
 }
 
 // Starved is how many mix ticks found this participant's queue empty.
@@ -613,7 +717,7 @@ func (m *Mixer) teardownParticipant(p *Participant) {
 	if n := p.framesRead.Load(); n > 0 {
 		m.log.Info("mixer: participant feed",
 			"participant_id", p.ID, "frames_read", n, "starved", p.starved.Load(),
-			"dropped", p.dropped.Load(), "short_reads", p.shortReads.Load(),
+			"dropped", p.dropped.Load(), "trimmed", p.trimmed.Load(), "short_reads", p.shortReads.Load(),
 			"mixer_clocked", p.mixerClocked.Load())
 	}
 	if p.guard != nil {
@@ -768,6 +872,7 @@ func (m *Mixer) readLoop(p *Participant, stopCh <-chan struct{}) {
 	defer m.recoverParticipant(p, "readLoop")
 	buf := make([]byte, m.frameSizeBytes)
 	blocks, _ := p.Reader.(BlockSource)
+	playout, _ := p.Reader.(PlayoutSource)
 	for {
 		select {
 		case <-stopCh:
@@ -812,8 +917,20 @@ func (m *Mixer) readLoop(p *Participant, stopCh <-chan struct{}) {
 		}
 
 		// Buffer the frame. If full, drop oldest to prevent lag.
-		if blocks != nil {
-			for depth := queueDepth(blocks.BlockMs()); len(p.incoming) >= depth; {
+		if blocks != nil || playout != nil {
+			blockMs, playoutMs := 0, 0
+			if blocks != nil {
+				blockMs = blocks.BlockMs()
+			}
+			if playout != nil {
+				playoutMs = playout.PlayoutMs()
+			}
+			if p.surplus.Load() > 0 && frameIsQuiet(frame) {
+				p.surplus.Add(-1)
+				p.trimmed.Add(1)
+				continue
+			}
+			for drop := queueLimit(blockMs, playoutMs); len(p.incoming) >= drop; {
 				select {
 				case <-p.incoming:
 					p.dropped.Add(1)
@@ -953,10 +1070,18 @@ func (m *Mixer) mixTick() {
 	frames := sc.frames[:len(parts)]
 	for i, p := range parts {
 		var raw []byte
-		select {
-		case raw = <-p.incoming:
-		default:
-			p.starved.Add(1)
+		if p.holdForLead() {
+			// Building the lead: nothing plays yet, and nothing is missing.
+		} else {
+			select {
+			case raw = <-p.incoming:
+				p.watchLead()
+			default:
+				p.starved.Add(1)
+				p.lead = 0
+				p.lowTicks = 0
+				p.surplus.Store(0)
+			}
 		}
 		if p.concealGaps.Load() {
 			raw = p.conceal.frame(raw, m.sampleRate, m.frameSizeBytes, int(p.concealStale.Load()))

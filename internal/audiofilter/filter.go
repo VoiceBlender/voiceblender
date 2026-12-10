@@ -87,6 +87,13 @@ type FrameSizer interface {
 	FrameSamples() int
 }
 
+// PlayoutStage is implemented by a stage that can hold a block up for longer
+// than the block lasts, such as one waiting on a shared GPU. The mixer keeps
+// PlayoutMs of the leg queued so a hold that short costs no audio.
+type PlayoutStage interface {
+	PlayoutMs() int
+}
+
 var registry = map[string]Descriptor{}
 
 // Register adds a filter under name. It panics on a duplicate or an incomplete

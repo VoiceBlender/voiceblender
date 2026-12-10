@@ -9,7 +9,7 @@ const Compiled = false
 
 type kernel struct{ backend string }
 
-type stream struct{ frame int }
+type stream struct{ frame, playout int }
 
 func newKernel(Config) (*kernel, error) {
 	return nil, errors.New(Name + " built without -tags voxlock")

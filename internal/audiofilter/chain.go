@@ -63,12 +63,13 @@ func lcm(a, b int) int {
 
 // chain holds the built stages plus the rate and framing they run under.
 type chain struct {
-	stages []Stage
-	frames []int // per-stage frame length; 0 means "the whole block"
-	work   int
-	hop    int
-	inRS   *mixer.PCMResampler
-	outRS  *mixer.PCMResampler
+	stages  []Stage
+	frames  []int // per-stage frame length; 0 means "the whole block"
+	work    int
+	hop     int
+	playout int // ms, the most any stage asks for
+	inRS    *mixer.PCMResampler
+	outRS   *mixer.PCMResampler
 }
 
 func buildChain(srcRate, dstRate int, specs []Spec) (*chain, error) {
@@ -90,6 +91,9 @@ func buildChain(srcRate, dstRate int, specs []Spec) (*chain, error) {
 		frame := d.FrameSamples
 		if fs, ok := stage.(FrameSizer); ok {
 			frame = fs.FrameSamples()
+		}
+		if ps, ok := stage.(PlayoutStage); ok {
+			c.playout = max(c.playout, ps.PlayoutMs())
 		}
 		c.stages = append(c.stages, stage)
 		c.frames = append(c.frames, frame)
@@ -155,6 +159,7 @@ func Build(src io.Reader, srcRate, dstRate int, specs []Spec) (*Reader, error) {
 		out:     make([]byte, 0, c.hop*4),
 		fade:    1,
 		blockMs: blockMs(c),
+		playout: int32(c.playout),
 	}, nil
 }
 
@@ -163,6 +168,10 @@ func blockMs(c *chain) int32 { return int32(c.hop * 1000 / c.work) }
 // BlockMs is the length of the chain's block: its output reaches the reader a
 // block at a time.
 func (r *Reader) BlockMs() int { return int(atomic.LoadInt32(&r.blockMs)) }
+
+// PlayoutMs is the lead the chain's stages ask the mixer to keep: see
+// PlayoutStage.
+func (r *Reader) PlayoutMs() int { return int(atomic.LoadInt32(&r.playout)) }
 
 // Reader decouples three framings that do not line up: the source delivers
 // arbitrary byte counts, stages need whole blocks at the working rate, and the
@@ -216,6 +225,7 @@ type Reader struct {
 	err  error
 
 	blockMs int32
+	playout int32
 }
 
 // Close releases the stages, returning whatever they hold — a denoise stage
@@ -398,6 +408,7 @@ func (r *Reader) swapPending() {
 	r.pending, r.pendingSpecs = nil, nil
 	r.fadingOut = false
 	atomic.StoreInt32(&r.blockMs, blockMs(r.c))
+	atomic.StoreInt32(&r.playout, int32(r.c.playout))
 
 	r.accN = 0
 	if cap(r.acc) < r.c.hop*2 {

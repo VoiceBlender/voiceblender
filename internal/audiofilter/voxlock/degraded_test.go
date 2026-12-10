@@ -36,6 +36,8 @@ func TestInstallRejects(t *testing.T) {
 		{Model: "x", FrameMs: 0},
 		{Model: "x", FrameMs: 12},
 		{Model: "x", FrameMs: 88},
+		{Model: "x", FrameMs: 16, PlayoutMs: -20},
+		{Model: "x", FrameMs: 16, PlayoutMs: 520},
 	} {
 		if err := Install(c); err == nil {
 			Shutdown()
