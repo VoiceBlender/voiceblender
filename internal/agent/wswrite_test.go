@@ -62,7 +62,9 @@ func TestAgentSendLoopsUnblockOnWedgedWrite(t *testing.T) {
 			NewDeepgram(providercfg.Deepgram{}, slog.Default()).sendLoop(ctx, pcmReader{}, lw)
 		}},
 		{"elevenlabs", func(ctx context.Context, lw *wsutilx.LockedWriter) {
-			NewElevenLabs(providercfg.ElevenLabs{}, slog.Default()).sendLoop(ctx, pcmReader{}, lw)
+			inFmt := make(chan elFormat, 1)
+			inFmt <- elDefaultFormat
+			NewElevenLabs(providercfg.ElevenLabs{}, slog.Default()).sendLoop(ctx, pcmReader{}, lw, inFmt)
 		}},
 		{"pipecat", func(ctx context.Context, lw *wsutilx.LockedWriter) {
 			NewPipecat(slog.Default()).sendLoop(ctx, pcmReader{}, lw)
@@ -103,7 +105,7 @@ func TestAgentRecvLoopsLogCloseCode(t *testing.T) {
 			NewDeepgram(providercfg.Deepgram{}, log).recvLoop(ctx, conn, wsutilx.NewLockedWriter(conn), io.Discard, Callbacks{})
 		}},
 		{"elevenlabs", func(ctx context.Context, log *slog.Logger, conn net.Conn) {
-			NewElevenLabs(providercfg.ElevenLabs{}, log).recvLoop(ctx, conn, wsutilx.NewLockedWriter(conn), io.Discard, Callbacks{})
+			NewElevenLabs(providercfg.ElevenLabs{}, log).recvLoop(ctx, conn, wsutilx.NewLockedWriter(conn), io.Discard, Callbacks{}, make(chan elFormat, 1))
 		}},
 		{"pipecat", func(ctx context.Context, log *slog.Logger, conn net.Conn) {
 			NewPipecat(log).recvLoop(ctx, conn, io.Discard, Callbacks{})

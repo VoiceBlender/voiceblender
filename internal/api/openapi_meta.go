@@ -1156,8 +1156,8 @@ func RoutesMetadata() []RouteMeta {
 		},
 		{
 			Method: "POST", Path: "/legs/{id}/agent/elevenlabs", OperationID: "agentLegElevenLabs",
-			Summary:     "Attach an ElevenLabs ConvAI agent to a leg",
-			Description: "Bridges audio bidirectionally with an ElevenLabs conversational AI agent. Standalone legs use direct audio; legs in a room use mixer taps.",
+			Summary:     "Attach an ElevenLabs agent (ElevenAgents) to a leg",
+			Description: "Bridges audio bidirectionally with an ElevenLabs Agents (formerly Conversational AI) agent. Standalone legs use direct audio; legs in a room use mixer taps. The agent's configured input and output audio formats are detected and converted automatically.",
 			Tags:        []string{"Legs"},
 			Section:     "AI agents",
 			RequestType: ElevenLabsAgentRequest{},
@@ -1216,7 +1216,7 @@ func RoutesMetadata() []RouteMeta {
 		{
 			Method: "POST", Path: "/legs/{id}/agent/message", OperationID: "agentLegMessage",
 			Summary:     "Inject a message into a running agent session on a leg",
-			Description: "Sends a context message or instruction to the running agent. Supported by Deepgram (InjectAgentMessage), Pipecat (TextFrame), and VAPI (control URL). Returns 501 for ElevenLabs.",
+			Description: "Sends a context message or instruction to the running agent. Supported by Deepgram (InjectAgentMessage), Pipecat (TextFrame), VAPI (control URL) and ElevenLabs (contextual_update, which informs the agent without interrupting it or prompting a reply).",
 			Tags:        []string{"Legs"},
 			Section:     "AI agents",
 			RequestType: AgentMessageRequest{},
@@ -1821,8 +1821,8 @@ func RoutesMetadata() []RouteMeta {
 		},
 		{
 			Method: "POST", Path: "/rooms/{id}/agent/elevenlabs", OperationID: "agentRoomElevenLabs",
-			Summary:     "Attach an ElevenLabs ConvAI agent to a room",
-			Description: "The agent joins as a virtual participant, hearing all participants (mixed-minus-self) and speaking to everyone.",
+			Summary:     "Attach an ElevenLabs agent (ElevenAgents) to a room",
+			Description: "The agent joins as a virtual participant, hearing all participants (mixed-minus-self) and speaking to everyone. The agent's configured input and output audio formats are detected and converted automatically.",
 			Tags:        []string{"Rooms"},
 			Section:     "AI agents",
 			RequestType: ElevenLabsAgentRequest{},
@@ -1881,7 +1881,7 @@ func RoutesMetadata() []RouteMeta {
 		{
 			Method: "POST", Path: "/rooms/{id}/agent/message", OperationID: "agentRoomMessage",
 			Summary:     "Inject a message into a running agent session on a room",
-			Description: "Sends a context message or instruction to the running agent. Supported by Deepgram (InjectAgentMessage), Pipecat (TextFrame), and VAPI (control URL). Returns 501 for ElevenLabs.",
+			Description: "Sends a context message or instruction to the running agent. Supported by Deepgram (InjectAgentMessage), Pipecat (TextFrame), VAPI (control URL) and ElevenLabs (contextual_update, which informs the agent without interrupting it or prompting a reply).",
 			Tags:        []string{"Rooms"},
 			Section:     "AI agents",
 			RequestType: AgentMessageRequest{},
