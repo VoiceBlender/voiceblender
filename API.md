@@ -2123,7 +2123,22 @@ several finals gives each final its own slice rather than the whole utterance.
 
 ### POST /v1/legs/{id}/agent/elevenlabs
 
-Attach an ElevenLabs ConvAI agent to a leg.
+Attach an ElevenLabs agent (ElevenAgents, formerly Conversational AI) to a leg.
+
+The agent's input and output audio formats (`pcm_8000` … `pcm_48000`, `ulaw_8000`), set in the agent's
+configuration, are read from `conversation_initiation_metadata` and converted automatically. `first_message`
+and `language` are sent as `conversation_config_override.agent.*`; the agent must allow these overrides in its
+security settings, or ElevenLabs closes the session. `agent.connected` carries the ElevenLabs `conversation_id`.
+
+**Tools:** server (webhook) tools and system tools such as `end_call` work unchanged. To let your application
+act on the call from a webhook tool, pass the leg ID as a dynamic variable (e.g. `{"leg_id": "..."}`), reference
+`{{leg_id}}` in the tool's URL or body, and call the VoiceBlender API from your webhook. Client tools are not
+supported: VoiceBlender answers each `client_tool_call` with an error `client_tool_result` so the agent does not
+stall. When the agent ends the conversation, `agent.disconnected` is emitted.
+
+**Alternative — SIP:** an ElevenLabs agent with an imported SIP-trunk number can also be reached as an ordinary
+outbound SIP leg to `sip:+E164@sip.rtc.elevenlabs.io:5060;transport=tcp`; `X-` headers become `{{sip_*}}`
+dynamic variables on the ElevenLabs side.
 
 **Request:**
 
@@ -2253,7 +2268,7 @@ Inject a context message or instruction into a running agent session on a leg. T
 - **Deepgram** — sends `InjectAgentMessage` via WebSocket
 - **Pipecat** — sends a protobuf `TextFrame` via WebSocket
 - **VAPI** — sends `add-message` via HTTP control URL
-- **ElevenLabs** — not supported (returns `501`)
+- **ElevenLabs** — sends `contextual_update` via WebSocket (the agent takes the text into account without being interrupted or prompted to reply)
 
 **Request:**
 
@@ -3455,7 +3470,7 @@ Stop speech-to-text on a room.
 
 ### POST /v1/rooms/{id}/agent/elevenlabs
 
-Attach an ElevenLabs ConvAI agent to a room. The agent joins as a virtual participant, hearing all participants (mixed-minus-self) and speaking to everyone.
+Attach an ElevenLabs agent (ElevenAgents) to a room. Behaves as the leg variant (audio format detection, `contextual_update` messages, tools). The agent joins as a virtual participant, hearing all participants (mixed-minus-self) and speaking to everyone.
 
 **Request:**
 
@@ -3575,7 +3590,7 @@ Inject a context message or instruction into a running agent session on a room. 
 - **Deepgram** — sends `InjectAgentMessage` via WebSocket
 - **Pipecat** — sends a protobuf `TextFrame` via WebSocket
 - **VAPI** — sends `add-message` via HTTP control URL
-- **ElevenLabs** — not supported (returns `501`)
+- **ElevenLabs** — sends `contextual_update` via WebSocket (the agent takes the text into account without being interrupted or prompted to reply)
 
 **Request:**
 

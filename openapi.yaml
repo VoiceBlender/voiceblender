@@ -1781,8 +1781,8 @@ paths:
             - $ref: '#/components/parameters/LegId'
         post:
             operationId: agentLegElevenLabs
-            summary: Attach an ElevenLabs ConvAI agent to a leg
-            description: Bridges audio bidirectionally with an ElevenLabs conversational AI agent. Standalone legs use direct audio; legs in a room use mixer taps.
+            summary: Attach an ElevenLabs agent (ElevenAgents) to a leg
+            description: Bridges audio bidirectionally with an ElevenLabs Agents (formerly Conversational AI) agent. Standalone legs use direct audio; legs in a room use mixer taps. The agent's configured input and output audio formats are detected and converted automatically.
             tags:
                 - Legs
             x-section: AI agents
@@ -1964,7 +1964,7 @@ paths:
         post:
             operationId: agentLegMessage
             summary: Inject a message into a running agent session on a leg
-            description: Sends a context message or instruction to the running agent. Supported by Deepgram (InjectAgentMessage), Pipecat (TextFrame), and VAPI (control URL). Returns 501 for ElevenLabs.
+            description: Sends a context message or instruction to the running agent. Supported by Deepgram (InjectAgentMessage), Pipecat (TextFrame), VAPI (control URL) and ElevenLabs (contextual_update, which informs the agent without interrupting it or prompting a reply).
             tags:
                 - Legs
             x-section: AI agents
@@ -3362,8 +3362,8 @@ paths:
             - $ref: '#/components/parameters/RoomId'
         post:
             operationId: agentRoomElevenLabs
-            summary: Attach an ElevenLabs ConvAI agent to a room
-            description: The agent joins as a virtual participant, hearing all participants (mixed-minus-self) and speaking to everyone.
+            summary: Attach an ElevenLabs agent (ElevenAgents) to a room
+            description: The agent joins as a virtual participant, hearing all participants (mixed-minus-self) and speaking to everyone. The agent's configured input and output audio formats are detected and converted automatically.
             tags:
                 - Rooms
             x-section: AI agents
@@ -3545,7 +3545,7 @@ paths:
         post:
             operationId: agentRoomMessage
             summary: Inject a message into a running agent session on a room
-            description: Sends a context message or instruction to the running agent. Supported by Deepgram (InjectAgentMessage), Pipecat (TextFrame), and VAPI (control URL). Returns 501 for ElevenLabs.
+            description: Sends a context message or instruction to the running agent. Supported by Deepgram (InjectAgentMessage), Pipecat (TextFrame), VAPI (control URL) and ElevenLabs (contextual_update, which informs the agent without interrupting it or prompting a reply).
             tags:
                 - Rooms
             x-section: AI agents
@@ -4617,10 +4617,10 @@ components:
                     description: ElevenLabs agent ID
                 first_message:
                     type: string
-                    description: Override the agent's first message
+                    description: Override the agent's first message. The agent must allow this override in its security settings.
                 language:
                     type: string
-                    description: Language code (e.g. "en", "es")
+                    description: Override the agent's language (e.g. "en", "es"). The agent must allow this override in its security settings.
                 dynamic_variables:
                     type: object
                     additionalProperties:

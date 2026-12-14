@@ -843,8 +843,8 @@ type ElevenLabsAgentRequest struct {
 
 var elevenLabsAgentRequestFields = map[string]FieldEnrichment{
 	"agent_id":          {Description: "ElevenLabs agent ID"},
-	"first_message":     {Description: "Override the agent's first message"},
-	"language":          {Description: `Language code (e.g. "en", "es")`},
+	"first_message":     {Description: "Override the agent's first message. The agent must allow this override in its security settings."},
+	"language":          {Description: `Override the agent's language (e.g. "en", "es"). The agent must allow this override in its security settings.`},
 	"dynamic_variables": {Description: "Key-value pairs passed to the agent as dynamic variables"},
 	"api_key":           {Description: "API key override (falls back to ELEVENLABS_API_KEY env var)"},
 }
