@@ -119,6 +119,7 @@ type Config struct {
 	// unanswered before its INVITE is dropped without a final response, so a
 	// peer that never sends CANCEL cannot pin a leg forever. 0 = unbounded.
 	SIPInboundRingTimeoutSeconds int
+	SIPTerminateTxOnConnClose    bool // end a pending SIP transaction when its TCP or TLS connection closes, rather than waiting for a timeout
 	SIPTCPEnabled                bool // listen for SIP over TCP alongside UDP; needed for inbound SIPREC, whose INVITEs are too large for UDP
 	SIPUseSourceSocket           bool // when true, send SIP responses and in-dialog requests to the request's source socket instead of Contact / Via sent-by; needed when peers advertise unroutable addresses (e.g. behind NAT)
 
@@ -286,6 +287,7 @@ func Load() Config {
 		SIPReferConsultTimeoutMs:  envInt("SIP_REFER_CONSULT_TIMEOUT_MS", 2000),
 		SIPAutoRinging:            os.Getenv("SIP_AUTO_RINGING") == "true",
 		SIPTCPEnabled:             envBool("SIP_TCP_ENABLED", false),
+		SIPTerminateTxOnConnClose: envBool("SIP_TERMINATE_TX_ON_CONN_CLOSE", false),
 		SIPUseSourceSocket:        os.Getenv("SIP_USE_SOURCE_SOCKET") == "true",
 
 		SIPRegistrationDefaultExpiresSeconds: envInt("SIP_REGISTRATION_DEFAULT_EXPIRES_SECONDS", 3600),

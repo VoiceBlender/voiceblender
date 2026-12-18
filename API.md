@@ -4804,7 +4804,7 @@ sequence numbers stay contiguous.
 | `api_hangup` | Hung up via `DELETE /v1/legs/{id}` |
 | `remote_bye` | Remote party sent BYE |
 | `server_shutdown` | Ended by the ordered shutdown (SIGTERM, the end of a SIGUSR1 drain, or a drain timeout) — see [Drain & health](#drain--health) |
-| `caller_cancel` | Inbound caller hung up before answer |
+| `caller_cancel` | Inbound caller hung up before answer. With `SIP_TERMINATE_TX_ON_CONN_CLOSE=true`, also when the TCP or TLS connection the INVITE came on closed before answer |
 | `ring_timeout` | Outbound `ring_timeout` (60 seconds unless the request set one) expired before answer, or an inbound leg stayed unanswered past `SIP_INBOUND_RING_TIMEOUT_SECONDS` |
 | `max_duration` | Outbound `max_duration` reached after connect |
 | `busy` | Remote returned 486 Busy Here |
@@ -4820,7 +4820,7 @@ sequence numbers stay contiguous.
 | `sip_{code}` | Other SIP failure response (e.g. `sip_500`) |
 | `rtp_timeout` | No RTP packets received for 30 seconds |
 | `session_expired` | SIP session timer expired without refresh (RFC 4028) |
-| `invite_failed` | INVITE failed for a non-SIP reason (transport error, DNS failure, etc.) |
+| `invite_failed` | INVITE failed for a non-SIP reason (transport error, DNS failure, etc.). With `SIP_TERMINATE_TX_ON_CONN_CLOSE=true`, also when the TCP or TLS connection closed before the final response, even after a provisional one |
 | `connect_failed` | Call answered but media/codec negotiation failed |
 | `ice_failure` | WebRTC ICE connection failed: connectivity was lost and neither returned nor was restored by an ICE restart before `WEBRTC_ICE_FAILED_TIMEOUT` ran out |
 | `ice_failed`, `ice_disconnected` | WhatsApp leg lost its ICE connection |
