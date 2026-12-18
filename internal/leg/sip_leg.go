@@ -1651,9 +1651,9 @@ func (l *SIPLeg) Hangup(ctx context.Context) error {
 			byeCtx, byeCancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer byeCancel()
 			if inbound != nil {
-				inbound.Dialog.Bye(byeCtx)
+				l.engine.Bye(byeCtx, inbound.Dialog)
 			} else if outbound != nil {
-				outbound.Dialog.Bye(byeCtx)
+				l.engine.Bye(byeCtx, outbound.Dialog)
 			}
 		}(l.inbound, l.outbound)
 	})

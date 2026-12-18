@@ -149,13 +149,13 @@ func (e *Engine) InviteWhatsApp(ctx context.Context, recipient sip.Uri, opts Wha
 		e.logSIPMessage("inbound", ds.InviteResponse)
 	}
 
-	if err := ds.Ack(ctx); err != nil {
+	if err := e.ack(ctx, ds); err != nil {
 		return nil, fmt.Errorf("ack: %w", err)
 	}
 
 	answerBody := ds.InviteResponse.Body()
 	if len(answerBody) == 0 {
-		_ = ds.Bye(ctx)
+		_ = e.Bye(ctx, ds)
 		return nil, fmt.Errorf("200 OK missing SDP body")
 	}
 

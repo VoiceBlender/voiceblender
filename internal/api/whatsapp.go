@@ -249,6 +249,7 @@ func (s *Server) doCreateWhatsAppOutboundLeg(req CreateLegRequest) (LegView, err
 	}
 
 	l = leg.NewWhatsAppOutboundPendingLeg(media, req.From, req.To, s.Log)
+	l.SetSIPController(s.SIPEngine)
 	if req.AppID != "" {
 		l.SetAppID(req.AppID)
 	}
@@ -298,7 +299,7 @@ func (s *Server) driveWhatsAppOutbound(l *leg.WhatsAppLeg, media *leg.PCMedia, g
 	answer := webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: string(call.AnswerSDP)}
 	if err := media.SetRemoteDescription(answer); err != nil {
 		s.Log.Error("whatsapp outbound: SetRemoteDescription", "leg_id", l.ID(), "error", err)
-		_ = call.Dialog.Bye(context.Background())
+		_ = s.SIPEngine.Bye(context.Background(), call.Dialog)
 		if l.State() != leg.StateHungUp {
 			s.teardownLeg(l, "bad_answer")
 		}
@@ -307,7 +308,7 @@ func (s *Server) driveWhatsAppOutbound(l *leg.WhatsAppLeg, media *leg.PCMedia, g
 
 	if err := l.ConnectOutbound(call.Dialog); err != nil {
 		s.Log.Error("whatsapp outbound: ConnectOutbound", "leg_id", l.ID(), "error", err)
-		_ = call.Dialog.Bye(context.Background())
+		_ = s.SIPEngine.Bye(context.Background(), call.Dialog)
 		if l.State() != leg.StateHungUp {
 			s.teardownLeg(l, "connect_failed")
 		}

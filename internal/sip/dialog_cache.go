@@ -16,6 +16,7 @@ import (
 type dialogServerCache struct {
 	ua      *sipgo.DialogUA
 	dialogs sync.Map // dialogID -> *sipgo.DialogServerSession
+	targets sync.Map // *sipgo.DialogServerSession -> *dialogTarget
 }
 
 func newDialogServerCache(ua *sipgo.DialogUA) *dialogServerCache {
@@ -28,13 +29,23 @@ func (c *dialogServerCache) ReadInvite(req *sip.Request, tx sip.ServerTransactio
 		return nil, err
 	}
 	id := dtx.ID
+	c.targets.Store(dtx, serverDialogTarget(dtx))
 	c.dialogs.Store(id, dtx)
 	dtx.OnState(func(s sip.DialogState) {
 		if s == sip.DialogStateEnded {
 			c.dialogs.Delete(id)
+			c.targets.Delete(dtx)
 		}
 	})
 	return dtx, nil
+}
+
+// target is the remote target of a dialog this cache holds, nil otherwise.
+func (c *dialogServerCache) target(d *sipgo.DialogServerSession) *dialogTarget {
+	if v, ok := c.targets.Load(d); ok {
+		return v.(*dialogTarget)
+	}
+	return nil
 }
 
 func (c *dialogServerCache) MatchDialogRequest(req *sip.Request) (*sipgo.DialogServerSession, error) {
@@ -68,6 +79,7 @@ func (c *dialogServerCache) ReadBye(req *sip.Request, tx sip.ServerTransaction) 
 type dialogClientCache struct {
 	ua      *sipgo.DialogUA
 	dialogs sync.Map // dialogID -> *sipgo.DialogClientSession
+	targets sync.Map // *sipgo.DialogClientSession -> *dialogTarget
 }
 
 func newDialogClientCache(ua *sipgo.DialogUA) *dialogClientCache {
@@ -94,6 +106,9 @@ func (c *dialogClientCache) WriteInvite(ctx context.Context, inviteRequest *sip.
 	dt.OnState(func(s sip.DialogState) {
 		switch s {
 		case sip.DialogStateEstablished:
+			// Runs in WaitAnswer, before the dialog is shared.
+			adoptRemoteTargetTransport(dt)
+			c.targets.Store(dt, clientDialogTarget(dt))
 			if dt.ID != "" {
 				c.dialogs.Store(dt.ID, dt)
 			}
@@ -101,9 +116,18 @@ func (c *dialogClientCache) WriteInvite(ctx context.Context, inviteRequest *sip.
 			if dt.ID != "" {
 				c.dialogs.Delete(dt.ID)
 			}
+			c.targets.Delete(dt)
 		}
 	})
 	return dt, nil
+}
+
+// target is the remote target of a dialog this cache holds, nil otherwise.
+func (c *dialogClientCache) target(d *sipgo.DialogClientSession) *dialogTarget {
+	if v, ok := c.targets.Load(d); ok {
+		return v.(*dialogTarget)
+	}
+	return nil
 }
 
 func (c *dialogClientCache) ReadBye(req *sip.Request, tx sip.ServerTransaction) error {

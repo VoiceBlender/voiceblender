@@ -1548,7 +1548,7 @@ func (s *Server) doCreateSIPOutboundLeg(req CreateLegRequest) (LegView, error) {
 		if err := l.ConnectOutbound(call); err != nil {
 			s.Log.Error("connect outbound failed", "leg_id", l.ID(), "error", err)
 			call.RTPSess.Close()
-			call.Dialog.Bye(context.Background())
+			s.SIPEngine.Bye(context.Background(), call.Dialog)
 			s.teardownLeg(l, "connect_failed")
 			return
 		}

@@ -7,11 +7,19 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/emiago/sipgo/sip"
 )
+
+// inDialogCSeq numbers the raw UA's in-dialog requests. It starts above any
+// CSeq sipgo picks for a new request (0-32767) and only grows: VoiceBlender
+// answers an out-of-order request with 500 (RFC 3261 §12.2.2).
+var inDialogCSeq atomic.Uint32
+
+func nextInDialogCSeq() uint32 { return 1<<20 + inDialogCSeq.Add(1) }
 
 // sendInDialogUpdate builds an in-dialog UPDATE request from the rawSIPClient
 // (acting as UAS) back to the peer that originated the dialog with INVITE
@@ -47,6 +55,7 @@ func (c *rawSIPClient) sendInDialog(t *testing.T, method sip.RequestMethod, inv 
 	req.AppendHeader(fromHdr)
 	req.AppendHeader(toHdr)
 	req.AppendHeader(sip.HeaderClone(callID))
+	req.AppendHeader(&sip.CSeqHeader{SeqNo: nextInDialogCSeq(), MethodName: method})
 	req.AppendHeader(&sip.ContactHeader{Address: sip.Uri{Scheme: "sip", Host: c.host, Port: c.port}})
 	if sessionExpires != "" {
 		req.AppendHeader(sip.NewHeader("Session-Expires", sessionExpires))

@@ -426,7 +426,7 @@ func (s *Server) originateForRefer(referrer *leg.SIPLeg, target string, replaces
 	if err := newLeg.ConnectOutbound(call); err != nil {
 		s.Log.Error("transfer connect failed", "error", err)
 		call.RTPSess.Close()
-		call.Dialog.Bye(context.Background())
+		s.SIPEngine.Bye(context.Background(), call.Dialog)
 		s.notifyAndFail(referrer, 500, "Server Error")
 		s.teardownLeg(newLeg, "transfer_connect_failed")
 		return

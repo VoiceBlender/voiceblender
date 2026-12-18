@@ -20,6 +20,7 @@ import (
 type WhatsAppSIPController interface {
 	LogSyntheticResponse(req *sipproto.Request, statusCode int, reason string, body []byte, headers ...sipproto.Header)
 	RespondInviteSDP(dialog *sipgo.DialogServerSession, sdp []byte) error
+	Bye(ctx context.Context, dialog interface{}) error
 }
 
 // SIPResponseLogger is an alias retained for older call sites.
@@ -309,12 +310,21 @@ func (l *WhatsAppLeg) Hangup(ctx context.Context) error {
 	l.mu.Unlock()
 
 	if server != nil {
-		_ = server.Bye(ctx)
+		l.bye(ctx, server)
 	}
 	if client != nil {
-		_ = client.Bye(ctx)
+		l.bye(ctx, client)
 	}
 	return l.media.Close()
+}
+
+// bye prefers the engine's BYE, which follows target refreshes.
+func (l *WhatsAppLeg) bye(ctx context.Context, dialog interface{ Bye(context.Context) error }) {
+	if l.sipCtrl != nil {
+		_ = l.sipCtrl.Bye(ctx, dialog)
+		return
+	}
+	_ = dialog.Bye(ctx)
 }
 
 func (l *WhatsAppLeg) OnDTMF(f func(digit rune)) {
