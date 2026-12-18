@@ -17,7 +17,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/credentials v1.19.11
 	github.com/aws/aws-sdk-go-v2/service/polly v1.54.12
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.114.6
-	github.com/emiago/sipgo v1.4.3
+	github.com/emiago/sipgo v1.7.5
 	github.com/go-audio/audio v1.0.0
 	github.com/go-audio/wav v1.1.0
 	github.com/go-chi/chi/v5 v5.5.0
@@ -25,7 +25,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/uuid v1.6.0
 	github.com/hajimehoshi/go-mp3 v0.3.4
-	github.com/icholy/digest v1.1.0
+	github.com/icholy/digest v1.2.0
 	github.com/livekit/protocol v1.46.6
 	github.com/pion/interceptor v0.1.51
 	github.com/pion/logging v0.2.4
