@@ -323,8 +323,9 @@ func TestRTCPSession_WireFormat(t *testing.T) {
 		t.Fatal("RTCP sent on the RTP port without a=rtcp-mux")
 	}
 
-	s.SetRTCPMux(true)
+	// Media first: a report tick between the two would otherwise send an RR.
 	sendMedia(t, s, 0x3333, 5)
+	s.SetRTCPMux(true)
 	raw, ok := readRTCPFrom(peer, time.Second)
 	if !ok {
 		t.Fatal("no RTCP")
