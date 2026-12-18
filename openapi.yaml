@@ -124,6 +124,10 @@ info:
           group: SIP
           default: "false"
           description: 'When true, accept incoming SIP REFER requests and automatically originate the transferred call. Default-deny: stays off unless the SIP edge is locked down (IP allow-lists, digest auth) because auto-dialing arbitrary Refer-To URIs is a classic toll-fraud vector. Outbound transfers initiated via the REST API are unaffected by this flag.'
+        - name: SIP_TERMINATE_TX_ON_CONN_CLOSE
+          group: SIP
+          default: "false"
+          description: 'End a SIP transaction that is still waiting for its final response as soon as the TCP or TLS connection it uses closes. An outbound leg whose next hop took the INVITE and then went away ends at once with reason invite_failed instead of ringing until ring_timeout, and a ringing inbound leg whose connection closes ends with caller_cancel. Answered calls and UDP are not affected. Leave it off when a peer may send its final response on a new connection after the first one closed (RFC 3261 section 18.2.2): with it on, the leg has ended by then.'
         - name: SIP_TCP_ENABLED
           group: SIP
           default: "false"

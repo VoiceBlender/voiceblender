@@ -203,6 +203,8 @@ func main() {
 		PortAllocator:     portAlloc,
 		Registrar:         registrar,
 		NonceTTL:          time.Duration(cfg.SIPInboundAuthNonceTTLSeconds) * time.Second,
+
+		TerminateTxOnConnClose: cfg.SIPTerminateTxOnConnClose,
 	})
 	if err != nil {
 		log.Error("failed to create SIP engine", "error", err)

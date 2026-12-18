@@ -147,6 +147,7 @@ func newTestInstanceFull(t *testing.T, name string, mutate func(*config.Config),
 			CAFile:             cfg.SIPTLSCAFile,
 			InsecureSkipVerify: cfg.SIPTLSInsecure,
 		},
+		TerminateTxOnConnClose: cfg.SIPTerminateTxOnConnClose,
 	})
 	if err != nil {
 		t.Fatalf("[%s] new engine: %v", name, err)

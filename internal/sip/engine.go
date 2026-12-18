@@ -100,6 +100,11 @@ type EngineConfig struct {
 	// for inbound SIPREC: sipgo refuses to send a request over 1300 bytes on
 	// UDP (RFC 3261 §18.1.1), and a recording INVITE always exceeds that.
 	TCPEnabled bool
+
+	// TerminateTxOnConnClose ends a pending transaction when its TCP or TLS
+	// connection closes. A 1xx stops sipgo's Timer B, so without it an INVITE
+	// whose peer went away after a provisional waits for the ring timeout.
+	TerminateTxOnConnClose bool
 }
 
 // Engine wraps sipgo server/client + dialog caches for SIP signaling.
@@ -504,12 +509,19 @@ func NewEngine(cfg EngineConfig) (*Engine, error) {
 		sipgo.WithUserAgent(cfg.SIPHost),
 		sipgo.WithUserAgentHostname(publicHost),
 	}
-	// sipgo keeps only the last set of transport-layer options it is given.
+	// sipgo keeps only the last set of transport-layer options it is given,
+	// and the same for transaction-layer options.
 	var tpOpts []sip.TransportLayerOption
+	var txOpts []sip.TransactionLayerOption
+	if cfg.TerminateTxOnConnClose {
+		txOpts = append(txOpts, sip.WithTransactionLayerTerminateOnConnClose())
+	}
 	if cfg.SIPDebug {
 		tpOpts = append(tpOpts, sip.WithTransportLayerLogger(sipgoLog))
-		uaOpts = append(uaOpts,
-			sipgo.WithUserAgentTransactionLayerOptions(sip.WithTransactionLayerLogger(sipgoLog)))
+		txOpts = append(txOpts, sip.WithTransactionLayerLogger(sipgoLog))
+	}
+	if len(txOpts) > 0 {
+		uaOpts = append(uaOpts, sipgo.WithUserAgentTransactionLayerOptions(txOpts...))
 	}
 	allowlist := &sourceAllowlist{prefixes: cfg.AllowedSources, log: cfg.Log}
 	if allowlist.enabled() {
