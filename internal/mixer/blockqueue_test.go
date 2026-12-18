@@ -13,6 +13,8 @@ type scriptedReader struct {
 	frames  chan []byte
 	blockMs atomic.Int32
 	closed  chan struct{}
+	sent    int64
+	reads   atomic.Int64
 }
 
 func newScriptedReader(blockMs int) *scriptedReader {
@@ -22,6 +24,7 @@ func newScriptedReader(blockMs int) *scriptedReader {
 }
 
 func (r *scriptedReader) Read(p []byte) (int, error) {
+	r.reads.Add(1)
 	select {
 	case f := <-r.frames:
 		return copy(p, f), nil
@@ -36,13 +39,15 @@ type blockReader struct{ *scriptedReader }
 
 func (r blockReader) BlockMs() int { return int(r.blockMs.Load()) }
 
-func feed(t *testing.T, m *Mixer, p *Participant, r *scriptedReader, n int) {
+// feed returns once the read loop is back in Read after the last frame, so
+// that frame's queueing and dropping have finished.
+func feed(t *testing.T, m *Mixer, r *scriptedReader, n int) {
 	t.Helper()
-	want := p.framesRead.Load() + uint64(n)
 	for range n {
 		r.frames <- make([]byte, m.frameSizeBytes)
 	}
-	waitFor(t, time.Second, "frames read", func() bool { return p.framesRead.Load() >= want })
+	r.sent += int64(n)
+	waitFor(t, time.Second, "frames processed", func() bool { return r.reads.Load() > r.sent })
 }
 
 func TestQueueDepth(t *testing.T) {
@@ -65,21 +70,21 @@ func TestReadLoop_BlockSourceQueuesTwoBlocks(t *testing.T) {
 
 	plain := newScriptedReader(40)
 	pp := m.AddParticipant("plain", plain, io.Discard)
-	feed(t, m, pp, plain, 4)
+	feed(t, m, plain, 4)
 	if pp.Dropped() != 1 || pp.Queued() != liveQueueDepth {
 		t.Errorf("plain source: dropped %d, queued %d; want 1 and %d", pp.Dropped(), pp.Queued(), liveQueueDepth)
 	}
 
 	blocks := newScriptedReader(40)
 	bp := m.AddParticipant("blocks", blockReader{blocks}, io.Discard)
-	feed(t, m, bp, blocks, 4)
+	feed(t, m, blocks, 4)
 	if bp.Dropped() != 0 || bp.Queued() != 4 {
 		t.Errorf("40 ms block source: dropped %d, queued %d; want 0 and 4", bp.Dropped(), bp.Queued())
 	}
 
 	// A chain change back to 20 ms blocks sheds the extra depth on the next frame.
 	blocks.blockMs.Store(20)
-	feed(t, m, bp, blocks, 1)
+	feed(t, m, blocks, 1)
 	if bp.Dropped() != 2 || bp.Queued() != liveQueueDepth {
 		t.Errorf("after the change to 20 ms: dropped %d, queued %d; want 2 and %d", bp.Dropped(), bp.Queued(), liveQueueDepth)
 	}
