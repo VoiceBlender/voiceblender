@@ -202,8 +202,8 @@ func (e *Engine) inviteFork(ctx context.Context, recipient sip.Uri, opts InviteO
 
 			// Lost the race after our own 2xx arrived — finish the dialog
 			// cleanly so the peer doesn't keep a half-open call.
-			_ = ds.Ack(context.Background())
-			_ = ds.Bye(context.Background())
+			_ = e.ack(context.Background(), ds)
+			_ = e.Bye(context.Background(), ds)
 			results <- branchResult{ds, fmt.Errorf("lost race"), 200}
 		}()
 	}
@@ -236,26 +236,25 @@ func (e *Engine) inviteFork(ctx context.Context, recipient sip.Uri, opts InviteO
 	}
 
 	ds := winner
-	adoptRemoteTargetTransport(ds)
-	if err := ds.Ack(ctx); err != nil {
-		ds.Bye(context.Background())
+	if err := e.ack(ctx, ds); err != nil {
+		e.Bye(context.Background(), ds)
 		rtpSess.Close()
 		return nil, fmt.Errorf("ack: %w", err)
 	}
 
 	remoteSDP, err := ParseSDPMessage(ds.InviteResponse)
 	if err != nil {
-		ds.Bye(context.Background())
+		e.Bye(context.Background(), ds)
 		rtpSess.Close()
 		return nil, fmt.Errorf("parse answer SDP: %w", err)
 	}
 	if err := applyAnswerSRTP([]*RTPSession{rtpSess}, [][]SDESCrypto{offerCrypto}, remoteSDP); err != nil {
-		ds.Bye(context.Background())
+		e.Bye(context.Background(), ds)
 		rtpSess.Close()
 		return nil, err
 	}
 	if err := rtpSess.SetRemote(remoteSDP.RemoteIP, remoteSDP.RemotePort); err != nil {
-		ds.Bye(context.Background())
+		e.Bye(context.Background(), ds)
 		rtpSess.Close()
 		return nil, fmt.Errorf("set remote: %w", err)
 	}

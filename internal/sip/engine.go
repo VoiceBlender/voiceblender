@@ -579,15 +579,16 @@ func NewEngine(cfg EngineConfig) (*Engine, error) {
 		}
 	}
 
+	// No RewriteContact: it pins in-dialog requests to the source of the
+	// dialog-creating message for good. newDialogRequest pins them to the
+	// current remote target's source instead.
 	serverUA := &sipgo.DialogUA{
-		Client:         client,
-		ContactHDR:     contactHdr,
-		RewriteContact: cfg.UseSourceSocket,
+		Client:     client,
+		ContactHDR: contactHdr,
 	}
 	clientUA := &sipgo.DialogUA{
-		Client:         client,
-		ContactHDR:     contactHdr,
-		RewriteContact: cfg.UseSourceSocket,
+		Client:     client,
+		ContactHDR: contactHdr,
 	}
 
 	e := &Engine{
@@ -724,14 +725,10 @@ func (e *Engine) handleReInvite(req *sip.Request, tx sip.ServerTransaction) {
 	// Update the existing dialog's CSeq tracking so that the subsequent
 	// ACK (which carries the same CSeq as this re-INVITE) can be matched
 	// by dsCache.ReadAck / dcCache without "invalid CSEQ number" errors.
-	if ds, err := e.dsCache.MatchDialogRequest(req); err == nil {
-		if err := ds.ReadRequest(req, tx); err != nil {
-			e.log.Debug("re-INVITE: ReadRequest on server dialog", "error", err)
-		}
-	} else if dc, err := e.dcCache.MatchRequestDialog(req); err == nil {
-		if err := dc.ReadRequest(req, tx); err != nil {
-			e.log.Debug("re-INVITE: ReadRequest on client dialog", "error", err)
-		}
+	dialog, err := e.readInDialogRequest(req, tx)
+	if err != nil {
+		e.rejectOutOfOrder(tx, req, "re-INVITE", err)
+		return
 	}
 
 	// The SDP part goes to the handler untouched: only the leg holds the
@@ -769,6 +766,10 @@ func (e *Engine) handleReInvite(req *sip.Request, tx sip.ServerTransaction) {
 			res.AppendHeader(h)
 		}
 	}
+	// Only an accepted target refresh moves the target (RFC 6141 §4.6).
+	if dialog != nil {
+		e.refreshRemoteTarget(dialog, req.Contact(), req.Source(), callID.Value(), "re-INVITE")
+	}
 	if err := e.respondMaybeFromSource(tx, req, res); err != nil {
 		e.log.Error("re-INVITE: respond failed", "error", err)
 		return
@@ -776,6 +777,29 @@ func (e *Engine) handleReInvite(req *sip.Request, tx sip.ServerTransaction) {
 
 	_, hadSDP := body.SDP()
 	e.log.Info("re-INVITE handled", "call_id", callID.Value(), "has_sdp", hadSDP)
+}
+
+// readInDialogRequest finds the dialog req belongs to and advances its remote
+// CSeq. It returns a nil dialog when neither cache holds one.
+func (e *Engine) readInDialogRequest(req *sip.Request, tx sip.ServerTransaction) (interface{}, error) {
+	if ds, err := e.dsCache.MatchDialogRequest(req); err == nil {
+		return ds, ds.ReadRequest(req, tx)
+	}
+	if dc, err := e.dcCache.MatchRequestDialog(req); err == nil {
+		return dc, dc.ReadRequest(req, tx)
+	}
+	return nil, nil
+}
+
+// rejectOutOfOrder answers an in-dialog request whose CSeq is below the last
+// one with 500 (RFC 3261 §12.2.2).
+func (e *Engine) rejectOutOfOrder(tx sip.ServerTransaction, req *sip.Request, method string, err error) {
+	e.log.Info(method+" rejected: out of order", "call_id", req.CallID().Value(), "error", err)
+	res := sip.NewResponseFromRequest(req, sip.StatusInternalServerError, "Server Internal Error", nil)
+	res.AppendHeader(e.ServerHeader())
+	if rerr := e.respondMaybeFromSource(tx, req, res); rerr != nil {
+		e.log.Error(method+": respond 500 failed", "error", rerr)
+	}
 }
 
 // rejectOffer answers an in-dialog offer the handler refused with 488.
@@ -805,19 +829,12 @@ func (e *Engine) handleUpdate(req *sip.Request, tx sip.ServerTransaction) {
 
 	// RFC 3311 §5.2: UPDATE must target an existing dialog. Find it on
 	// either the UAS or UAC dialog cache so we advance the CSeq tracker.
-	matched := false
-	if ds, err := e.dsCache.MatchDialogRequest(req); err == nil {
-		matched = true
-		if rerr := ds.ReadRequest(req, tx); rerr != nil {
-			e.log.Debug("UPDATE: ReadRequest on server dialog", "error", rerr)
-		}
-	} else if dc, err := e.dcCache.MatchRequestDialog(req); err == nil {
-		matched = true
-		if rerr := dc.ReadRequest(req, tx); rerr != nil {
-			e.log.Debug("UPDATE: ReadRequest on client dialog", "error", rerr)
-		}
+	dialog, err := e.readInDialogRequest(req, tx)
+	if err != nil {
+		e.rejectOutOfOrder(tx, req, "UPDATE", err)
+		return
 	}
-	if !matched {
+	if dialog == nil {
 		e.log.Debug("UPDATE: no matching dialog, replying 481", "call_id", callID.Value())
 		res := sip.NewResponseFromRequest(req, 481, "Call/Transaction Does Not Exist", nil)
 		res.AppendHeader(e.ServerHeader())
@@ -874,6 +891,7 @@ func (e *Engine) handleUpdate(req *sip.Request, tx sip.ServerTransaction) {
 			res.AppendHeader(h)
 		}
 	}
+	e.refreshRemoteTarget(dialog, req.Contact(), req.Source(), callID.Value(), "UPDATE")
 	if err := e.respondMaybeFromSource(tx, req, res); err != nil {
 		e.log.Error("UPDATE: respond failed", "error", err)
 		return
@@ -914,22 +932,22 @@ func (e *Engine) SendReInviteBody(ctx context.Context, dialog interface{}, sdpBo
 // callers that read its headers.
 func (e *Engine) SendReInviteResponse(ctx context.Context, dialog interface{}, sdpBody []byte, extra []BodyPart, apply func(answer []byte), headers ...sip.Header) (*sip.Response, error) {
 	var (
-		req *sip.Request
 		do  func(context.Context, *sip.Request) (*sip.Response, error)
 		ack func(*sip.Request) error
 	)
 	switch d := dialog.(type) {
 	case *sipgo.DialogServerSession:
-		req = sip.NewRequest(sip.INVITE, d.InviteRequest.Contact().Address)
-		e.appendDialogContact(req, d)
 		do, ack = d.Do, d.WriteRequest
 	case *sipgo.DialogClientSession:
-		req = sip.NewRequest(sip.INVITE, d.InviteResponse.Contact().Address)
-		req.AppendHeader(d.InviteRequest.Contact())
 		do, ack = d.Do, d.WriteRequest
 	default:
 		return nil, fmt.Errorf("unsupported dialog type: %T", dialog)
 	}
+	req, err := e.newDialogRequest(sip.INVITE, dialog)
+	if err != nil {
+		return nil, err
+	}
+	e.appendDialogContact(req, dialog)
 	if err := setRequestBody(req, sdpBody, extra); err != nil {
 		return nil, err
 	}
@@ -945,15 +963,18 @@ func (e *Engine) SendReInviteResponse(ctx context.Context, dialog interface{}, s
 	if !res.IsSuccess() {
 		return nil, fmt.Errorf("re-INVITE rejected: %d %s", res.StatusCode, res.Reason)
 	}
+	// RFC 3261 §12.2.1.2: the 2xx to a target refresh can move the remote target.
+	e.refreshRemoteTarget(dialog, res.Contact(), res.Source(), callIDOf(req), "re-INVITE 2xx")
 
 	if apply != nil {
 		apply(res.Body())
 	}
 
-	if cont := res.Contact(); cont != nil {
-		return res, ack(sip.NewRequest(sip.ACK, cont.Address))
+	ackReq, err := e.newDialogRequest(sip.ACK, dialog)
+	if err != nil {
+		return res, err
 	}
-	return res, nil
+	return res, ack(ackReq)
 }
 
 func (e *Engine) registerHandlers() {
@@ -1588,7 +1609,7 @@ func (e *Engine) invite(ctx context.Context, recipient sip.Uri, opts InviteOptio
 			return
 		}
 		if byeOnError && ds != nil {
-			ds.Bye(ctx)
+			e.Bye(ctx, ds)
 		}
 		rtpSess.Close()
 		if textRtpSess != nil {
@@ -1790,8 +1811,7 @@ func (e *Engine) invite(ctx context.Context, recipient sip.Uri, opts InviteOptio
 		e.logSIPMessage("inbound", ds.InviteResponse)
 	}
 
-	adoptRemoteTargetTransport(ds)
-	if err := ds.Ack(ctx); err != nil {
+	if err := e.ack(ctx, ds); err != nil {
 		return nil, fmt.Errorf("ack: %w", err)
 	}
 	// Dialog fully established — any subsequent error must BYE.

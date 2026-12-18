@@ -40,20 +40,20 @@ func (e *Engine) SendRefer(ctx context.Context, dialog interface{}, referTo stri
 	hdrs := []sip.Header{sip.NewHeader("Refer-To", "<"+BuildReferTo(referTo, replaces, opts.ReferToHeaders)+">")}
 	hdrs = append(hdrs, referRequestHeaders(e.bindIP, opts.Headers)...)
 
-	var req *sip.Request
 	var do func(context.Context, *sip.Request) (*sip.Response, error)
 	switch d := dialog.(type) {
 	case *sipgo.DialogServerSession:
-		req = sip.NewRequest(sip.REFER, d.InviteRequest.Contact().Address)
-		e.appendDialogContact(req, d)
 		do = d.Do
 	case *sipgo.DialogClientSession:
-		req = sip.NewRequest(sip.REFER, d.InviteResponse.Contact().Address)
-		e.appendDialogContact(req, d)
 		do = d.Do
 	default:
 		return fmt.Errorf("unsupported dialog type: %T", dialog)
 	}
+	req, err := e.newDialogRequest(sip.REFER, dialog)
+	if err != nil {
+		return err
+	}
+	e.appendDialogContact(req, dialog)
 	for _, h := range hdrs {
 		req.AppendHeader(h)
 	}
@@ -231,29 +231,26 @@ func (e *Engine) SendNotifySipfrag(ctx context.Context, dialog interface{}, stat
 	}
 	body := []byte(fmt.Sprintf("SIP/2.0 %d %s\r\n", statusCode, reason))
 
-	build := func(target sip.Uri) *sip.Request {
-		req := sip.NewRequest(sip.NOTIFY, target)
-		req.AppendHeader(sip.NewHeader("Event", "refer"))
-		req.AppendHeader(sip.NewHeader("Subscription-State", subState))
-		req.AppendHeader(sip.NewHeader("Content-Type", "message/sipfrag;version=2.0"))
-		req.SetBody(body)
-		return req
-	}
-
+	var do func(context.Context, *sip.Request) (*sip.Response, error)
 	switch d := dialog.(type) {
 	case *sipgo.DialogServerSession:
-		req := build(d.InviteRequest.Contact().Address)
-		e.appendDialogContact(req, d)
-		_, err := d.Do(ctx, req)
-		return err
+		do = d.Do
 	case *sipgo.DialogClientSession:
-		req := build(d.InviteResponse.Contact().Address)
-		e.appendDialogContact(req, d)
-		_, err := d.Do(ctx, req)
-		return err
+		do = d.Do
 	default:
 		return fmt.Errorf("unsupported dialog type: %T", dialog)
 	}
+	req, err := e.newDialogRequest(sip.NOTIFY, dialog)
+	if err != nil {
+		return err
+	}
+	req.AppendHeader(sip.NewHeader("Event", "refer"))
+	req.AppendHeader(sip.NewHeader("Subscription-State", subState))
+	req.AppendHeader(sip.NewHeader("Content-Type", "message/sipfrag;version=2.0"))
+	req.SetBody(body)
+	e.appendDialogContact(req, dialog)
+	_, err = do(ctx, req)
+	return err
 }
 
 // ReferToHeaders returns the headers embedded in a Refer-To URI that belong
