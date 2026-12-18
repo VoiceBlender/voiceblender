@@ -182,11 +182,11 @@ Originate an outbound leg — one VoiceBlender dials out itself. `type` selects 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `type` | string | yes | `"sip"`, `"whatsapp"` (see [WhatsApp Business Calling](#whatsapp-business-calling) below), `"websocket"` (see [WebSocket Legs](#websocket-legs)), or `"livekit_room"` (see [LiveKit Room Legs](#livekit-room-legs)) |
-| `to` | string | yes | Destination. For `sip` legs, a SIP URI (e.g. `"sip:alice@example.com"`); the transport comes from the URI — `sips:` or `;transport=tls` dials over TLS, `;transport=tcp` over TCP, otherwise UDP. An `outbound_proxy`, when present, is the hop actually contacted and its transport wins. Once answered, the call's in-dialog requests (ACK, BYE, re-INVITE) use the transport the peer's `Contact` names, when it names one; a call to a `sips:` URI always stays on TLS. For `whatsapp` legs, an E.164 phone number (with or without `+`). |
+| `to` | string | yes | Destination. For `sip` legs, a SIP URI (e.g. `"sip:alice@example.com"`); the transport comes from the URI — `sips:` or `;transport=tls` dials over TLS, `;transport=tcp` over TCP, otherwise UDP. An `outbound_proxy`, when present, is the hop actually contacted and its transport wins. Once answered, the call's in-dialog requests (ACK, BYE, re-INVITE) use the transport the peer's `Contact` names, when it names one, unless they keep going to an outbound proxy or trunk upstream that did not Record-Route; a call to a `sips:` URI always stays on TLS. For `whatsapp` legs, an E.164 phone number (with or without `+`). |
 | `uri` | string | no | Deprecated alias for `to` (sip legs only). Kept for backward compat; prefer `to`. |
 | `from` | string | no | Caller ID. A bare user-part (e.g. `"+15551234567"`, `"alice"`) sets the user of the SIP From header. A full SIP URI (e.g. `"sip:alice@pbx.example.com"`) sets both the user and the host; otherwise the host comes from the trunk's AOR realm, falling back to `SIP_DOMAIN`. When omitted on a call placed with `trunk_id`, the trunk's AOR is used. |
 | `trunk_id` | string | no | SIP legs only. ID of the [SIP trunk](#sip-trunks) to place the call through. The trunk supplies the route to its upstream, its digest credentials and — unless `from` names a host — the From realm. Takes precedence over selecting a trunk by matching `from` against trunk AORs. An unknown ID is rejected with `404`. |
-| `outbound_proxy` | string | no | SIP legs only. Next hop for this INVITE, attached as a loose `Route` header with the Request-URI left unchanged (e.g. `"sip:edge.acme.net:5060;transport=tcp"`). Outranks the matched trunk's `outbound_proxy` and `SIP_OUTBOUND_PROXY`; ignored when `to` resolves to an AOR registered here. See [Routing through an outbound proxy](#routing-through-an-outbound-proxy). |
+| `outbound_proxy` | string | no | SIP legs only. Next hop for this INVITE, attached as a loose `Route` header with the Request-URI left unchanged (e.g. `"sip:edge.acme.net:5060;transport=tcp"`). When the proxy does not Record-Route, the call's in-dialog requests are still sent to it, with no `Route` header. Outranks the matched trunk's `outbound_proxy` and `SIP_OUTBOUND_PROXY`; ignored when `to` resolves to an AOR registered here. See [Routing through an outbound proxy](#routing-through-an-outbound-proxy). |
 | `privacy` | string | no | SIP Privacy header value (e.g. `"id"`, `"none"`) |
 | `ring_timeout` | integer | no | Seconds to wait for answer before the leg is ended with `leg.disconnected` reason `ring_timeout`. Defaults to 60 when omitted; `0` = no timeout, the leg rings until it is answered, refused or deleted. |
 | `max_duration` | integer | no | Maximum call duration in seconds after connect. The call is automatically hung up when reached. 0 or omitted = no limit. |
@@ -5626,6 +5626,14 @@ forwards the REGISTER back at itself rather than popping the header — which
 surfaces as a registration that times out with no response. In both cases the
 Request-URI still names the registrar, and digest authentication computes
 against it.
+
+Once the call is answered, a proxy that added a `Record-Route` stays in the
+path through the dialog's route set. One that did not still receives the call's
+in-dialog requests (ACK, BYE, re-INVITE, REFER, NOTIFY), sent straight to it with
+no `Route` header (RFC 3261 §8.1.2, §12.2.1.1) and over the transport chosen for
+it. The same applies to a trunk's upstream route (rule 5) and to a call delivered
+to a single contact registered here. With `SIP_USE_SOURCE_SOCKET=true` the
+requests go to the socket the peer answered from instead.
 
 Not applied to SIPREC SRC legs or WhatsApp legs, which address their own
 endpoints. A malformed `outbound_proxy` is a `400`; a malformed

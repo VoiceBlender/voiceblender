@@ -157,6 +157,13 @@ func establishUAS(t *testing.T, e *Engine, contact, source string, cseq uint32, 
 // contact/source.
 func establishUAC(t *testing.T, e *Engine, peer *peerRequester, contact, source string, recordRoute ...string) refreshDialog {
 	t.Helper()
+	return establishUACVia(t, e, peer, nil, "", contact, source, recordRoute...)
+}
+
+// establishUACVia is establishUAC with the INVITE preloaded with route and,
+// when destination is set, pinned to it.
+func establishUACVia(t *testing.T, e *Engine, peer *peerRequester, route *sip.Uri, destination, contact, source string, recordRoute ...string) refreshDialog {
+	t.Helper()
 	peer.setRespond(func(req *sip.Request) *sip.Response {
 		if req.Method != sip.INVITE {
 			return nil
@@ -181,6 +188,12 @@ func establishUAC(t *testing.T, e *Engine, peer *peerRequester, contact, source 
 	inv.AppendHeader(&cid)
 	inv.AppendHeader(&sip.CSeqHeader{SeqNo: 1, MethodName: sip.INVITE})
 	inv.AppendHeader(&sip.ContactHeader{Address: localURI})
+	if route != nil {
+		inv.AppendHeader(looseRouteHeader(*route))
+	}
+	if destination != "" {
+		inv.SetDestination(destination)
+	}
 	inv.SetTransport("UDP")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -302,6 +315,59 @@ func TestTargetRefresh_KeepsRouteSet(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A call placed through a preloaded Route (outbound proxy, trunk route,
+// registered socket) whose 2xx has no Record-Route keeps sending in-dialog
+// requests to that next hop, without a Route header (RFC 3261 §8.1.2,
+// §12.2.1.1), also after a target refresh.
+func TestTargetRefresh_PreloadedRouteNextHop(t *testing.T) {
+	proxy := mustURI(t, "sip:proxy.test:5070")
+	cases := []struct {
+		name        string
+		destination string
+		want        string
+	}{
+		{"proxy", "", "proxy.test:5070"},
+		{"registered socket", "10.0.0.9:40000", "10.0.0.9:40000"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e, peer := newRefreshTestEngine(t, false)
+			d := establishUACVia(t, e, peer, &proxy, tc.destination, "sip:peer@10.0.0.1:5060", "10.0.0.1:5060")
+			assertTarget(t, peer.last(t, sip.ACK), "sip:peer@10.0.0.1:5060", tc.want)
+
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			if err := e.SendNotifySipfrag(ctx, d.dialog, 100, "Trying", false); err != nil {
+				t.Fatalf("NOTIFY: %v", err)
+			}
+			notify := peer.last(t, sip.NOTIFY)
+			assertTarget(t, notify, "sip:peer@10.0.0.1:5060", tc.want)
+			if rt := notify.GetHeaders("Route"); len(rt) != 0 {
+				t.Errorf("NOTIFY Route = %v, want none", rt)
+			}
+
+			d.send(t, e, sip.INVITE, 100, contactOf(t, "sip:peer@10.0.0.2:5070"), "10.0.0.2:5070")
+			req := bye(t, e, peer, d)
+			assertTarget(t, req, "sip:peer@10.0.0.2:5070", tc.want)
+			if rt := req.GetHeaders("Route"); len(rt) != 0 {
+				t.Errorf("BYE Route = %v, want none", rt)
+			}
+		})
+	}
+
+	t.Run("record-route wins", func(t *testing.T) {
+		e, peer := newRefreshTestEngine(t, false)
+		d := establishUACVia(t, e, peer, &proxy, "", "sip:peer@10.0.0.1:5060", "10.0.0.1:5060", "<sip:rr.test:5080;lr>")
+		assertTarget(t, bye(t, e, peer, d), "sip:peer@10.0.0.1:5060", "rr.test:5080")
+	})
+
+	t.Run("source socket wins", func(t *testing.T) {
+		e, peer := newRefreshTestEngine(t, true)
+		d := establishUACVia(t, e, peer, &proxy, "", "sip:peer@10.0.0.1:5060", "203.0.113.1:5070")
+		assertTarget(t, bye(t, e, peer, d), "sip:peer@10.0.0.1:5060", "203.0.113.1:5070")
+	})
 }
 
 // With SIP_USE_SOURCE_SOCKET the destination follows the source of the

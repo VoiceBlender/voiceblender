@@ -4,6 +4,8 @@ package integration
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
@@ -124,6 +126,46 @@ func TestTargetRefresh_InboundBYEFollowsTakeOver(t *testing.T) {
 	bye := peerB.waitBye(t, 5*time.Second)
 	if bye.Recipient.Port != peerB.port {
 		t.Errorf("BYE Request-URI = %s, want peer B's Contact", bye.Recipient.String())
+	}
+}
+
+// TestTargetRefresh_OutboundProxyWithoutRecordRoute: a call placed through an
+// outbound proxy that does not Record-Route. The far end's Contact is a port
+// nobody listens on, so the BYE only arrives if it still goes to the proxy.
+func TestTargetRefresh_OutboundProxyWithoutRecordRoute(t *testing.T) {
+	inst := newTestInstance(t, "refresh-proxy")
+	proxy := newRawSIPClient(t, "proxy")
+	calleePort := blackholePort(t)
+
+	createResp := httpPost(t, inst.baseURL()+"/v1/legs", map[string]interface{}{
+		"type":           "sip",
+		"to":             fmt.Sprintf("sip:bob@127.0.0.1:%d", calleePort),
+		"outbound_proxy": fmt.Sprintf("sip:%s:%d", proxy.host, proxy.port),
+		"codecs":         []string{"PCMU"},
+	})
+	if createResp.StatusCode != http.StatusCreated {
+		t.Fatalf("create leg: unexpected status %d", createResp.StatusCode)
+	}
+	var outbound legView
+	decodeJSON(t, createResp, &outbound)
+
+	inv := proxy.waitInvite(t, 5*time.Second)
+	res := sip.NewResponseFromRequest(inv.req, sip.StatusOK, "OK", proxy.audioSDP(sipmod.DirSendRecv))
+	res.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
+	res.AppendHeader(&sip.ContactHeader{Address: sip.Uri{Scheme: "sip", User: "bob", Host: "127.0.0.1", Port: calleePort}})
+	if err := inv.tx.Respond(res); err != nil {
+		t.Fatalf("respond 200: %v", err)
+	}
+	close(inv.done)
+	waitForLegState(t, inst.baseURL(), outbound.ID, "connected", 5*time.Second)
+
+	hangup(t, inst, outbound.ID)
+	bye := proxy.waitBye(t, 5*time.Second)
+	if bye.Recipient.Port != calleePort {
+		t.Errorf("BYE Request-URI = %s, want the far end's Contact", bye.Recipient.String())
+	}
+	if rt := bye.GetHeaders("Route"); len(rt) != 0 {
+		t.Errorf("BYE Route = %v, want none with an empty route set", rt)
 	}
 }
 

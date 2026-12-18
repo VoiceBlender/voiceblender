@@ -20,6 +20,10 @@ func adoptRemoteTargetTransport(ds *sipgo.DialogClientSession) {
 	if ds == nil || ds.InviteRequest == nil || ds.InviteResponse == nil {
 		return
 	}
+	// Requests that keep going to the preloaded next hop use its transport.
+	if ds.InviteRequest.Route() != nil && len(ds.InviteResponse.GetHeaders("Record-Route")) == 0 {
+		return
+	}
 	tp := contactTransport(ds.InviteResponse.Contact())
 	if tp == "" {
 		return
@@ -68,6 +72,9 @@ type dialogTarget struct {
 	routed bool
 	// transport is the dialog's: sipgo sends every in-dialog request on it.
 	transport string
+	// nextHop is where our INVITE's preloaded Route sent it. With no route
+	// set, requests still go there, without a Route (RFC 3261 §8.1.2).
+	nextHop string
 
 	mu  sync.Mutex
 	cur remoteTarget
@@ -102,7 +109,11 @@ func clientDialogTarget(d *sipgo.DialogClientSession) *dialogTarget {
 	if c := res.Contact(); c != nil {
 		uri = c.Address
 	}
-	return newDialogTarget(uri, res.Source(), d.InviteRequest.Transport(), len(res.GetHeaders("Record-Route")) > 0)
+	t := newDialogTarget(uri, res.Source(), d.InviteRequest.Transport(), len(res.GetHeaders("Record-Route")) > 0)
+	if !t.routed && d.InviteRequest.Route() != nil {
+		t.nextHop = d.InviteRequest.Destination()
+	}
+	return t
 }
 
 func (t *dialogTarget) current() remoteTarget {
@@ -181,8 +192,11 @@ func (e *Engine) newDialogRequest(method sip.RequestMethod, dialog interface{}) 
 	}
 	cur := t.current()
 	req := sip.NewRequest(method, cur.uri)
-	if e.useSourceSocket && !t.routed && routableSource(cur.source) {
+	switch {
+	case e.useSourceSocket && !t.routed && routableSource(cur.source):
 		req.SetDestination(cur.source)
+	case t.nextHop != "":
+		req.SetDestination(t.nextHop)
 	}
 	return req, nil
 }
@@ -215,8 +229,9 @@ func (e *Engine) refreshRemoteTarget(dialog interface{}, contact *sip.ContactHea
 		args = append(args, "destination", cur.source)
 	}
 	e.log.Info("remote target refreshed", args...)
-	// sipgo sends every in-dialog request on the transport the dialog was set up on.
-	if tp := contactTransport(contact); tp != "" && !strings.EqualFold(tp, t.transport) {
+	// sipgo sends every in-dialog request on the transport the dialog was set
+	// up on; that only matters when requests go to the Contact itself.
+	if tp := contactTransport(contact); tp != "" && !t.routed && t.nextHop == "" && !strings.EqualFold(tp, t.transport) {
 		e.log.Warn("remote target names another transport; in-dialog requests stay on the dialog's",
 			"call_id", callID, "transport", tp, "dialog_transport", t.transport)
 	}

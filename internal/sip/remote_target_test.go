@@ -47,3 +47,13 @@ func TestAdoptRemoteTargetTransport(t *testing.T) {
 		})
 	}
 }
+
+// Requests that keep going to the preloaded next hop keep its transport.
+func TestAdoptRemoteTargetTransport_PreloadedRoute(t *testing.T) {
+	ds := dialogWithContact(t, "sip:bob@peer", "UDP", "sip:bob@peer:5060;transport=tcp")
+	ds.InviteRequest.AppendHeader(sip.NewHeader("Route", "<sip:proxy.test:5060;lr>"))
+	adoptRemoteTargetTransport(ds)
+	if got := ds.InviteRequest.Transport(); got != "UDP" {
+		t.Errorf("in-dialog transport = %s, want UDP", got)
+	}
+}
