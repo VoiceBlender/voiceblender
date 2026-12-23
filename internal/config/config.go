@@ -41,6 +41,7 @@ type Config struct {
 	ICEServers         []string
 	WebRTCExternalIPs  []string // Public IPs to advertise as host ICE candidates (pion SetNAT1To1IPs); needed when VB runs behind NAT/Docker
 	RecordingDir       string
+	PlaybackFileDir    string
 	LogLevel           string
 	WebhookURL         string
 	WebhookSecret      string
@@ -245,6 +246,7 @@ func Load() Config {
 		ICEDisconnectedTimeout:    envPositiveDuration("WEBRTC_ICE_DISCONNECTED_TIMEOUT", 5*time.Second),
 		ICEFailedTimeout:          envPositiveDuration("WEBRTC_ICE_FAILED_TIMEOUT", 25*time.Second),
 		RecordingDir:              envOr("RECORDING_DIR", "/tmp/recordings"),
+		PlaybackFileDir:           os.Getenv("PLAYBACK_FILE_DIR"),
 		LogLevel:                  envOr("LOG_LEVEL", "info"),
 		WebhookURL:                os.Getenv("WEBHOOK_URL"),
 		WebhookSecret:             os.Getenv("WEBHOOK_SECRET"),

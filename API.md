@@ -1372,7 +1372,7 @@ Start audio playback to a leg. Fetches audio from a URL or generates a built-in 
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `url` | string | one of `url` or `tone` | URL of the audio file |
+| `url` | string | one of `url` or `tone` | URL of the audio file: `http(s)://`, or `file:///path` for a file inside `PLAYBACK_FILE_DIR` (refused with `400` when that is unset or the file is outside it) |
 | `tone` | string | one of `url` or `tone` | Built-in telephone tone name (see below) |
 | `mime_type` | string | with `url` | MIME type (`audio/wav`) |
 | `repeat` | integer | no | Repeat count (0/1=once, -1=infinite) |
@@ -3096,7 +3096,7 @@ Play audio to a room. Accepts a URL or a built-in telephone tone (same tone name
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `url` | string | one of `url` or `tone` | URL of the audio file |
+| `url` | string | one of `url` or `tone` | URL of the audio file: `http(s)://`, or `file:///path` for a file inside `PLAYBACK_FILE_DIR` (refused with `400` when that is unset or the file is outside it) |
 | `tone` | string | one of `url` or `tone` | Built-in telephone tone name |
 | `mime_type` | string | with `url` | MIME type (`audio/wav`) |
 | `repeat` | integer | no | Repeat count (0/1=once, -1=infinite) |

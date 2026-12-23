@@ -35,6 +35,7 @@ Full documentation, guides and API reference: <https://voiceblender.org/docs/>
 | `WEBRTC_ICE_FAILED_TIMEOUT` | `25s` | How long after `leg.ice_interrupted` a WebRTC leg waits for connectivity to return, or for an ICE restart to complete, before it is torn down with reason `ice_failure` (Go duration). Lower it to release legs of vanished peers sooner. |
 | `WEBRTC_OPUS_BITRATE` | `24000` | Target bitrate (bps) of the Opus encoder on WebRTC and WhatsApp legs. Must be in `6000..510000`; out-of-range values clamp. It is lowered to the `maxaveragebitrate` in the peer's SDP when that is smaller, and the coded audio bandwidth is capped to its `maxplaybackrate` (RFC 7587). |
 | `RECORDING_DIR` | `/tmp/recordings` | Local recording output directory |
+| `PLAYBACK_FILE_DIR` | | Folder whose files playback may read with `file:///path` URLs (symlinks resolved, regular files only). Unset: `file://` URLs are refused. |
 | `LOG_LEVEL` | `info` | Log level (`debug`, `info`, `warn`, `error`). Verbatim transcript text, DTMF digits and full event payloads are logged only at `debug`. |
 | `WEBHOOK_URL` | | Default webhook URL for inbound calls |
 | `WEBHOOK_SECRET` | | HMAC-SHA256 signing secret for the global webhook. Applied to events delivered to `WEBHOOK_URL`; per-leg/per-room webhooks set via the API can supply their own secret. |

@@ -71,6 +71,9 @@ func (s *Server) doStartLegPlay(legID string, req PlaybackRequest) (*PlaybackSta
 	if req.Volume < -8 || req.Volume > 8 {
 		return nil, newAPIError(http.StatusBadRequest, "volume must be between -8 and 8")
 	}
+	if err := s.checkPlaybackURL(req.URL); err != nil {
+		return nil, err
+	}
 
 	directWriter := l.AudioWriter()
 	if directWriter == nil {
@@ -80,6 +83,7 @@ func (s *Server) doStartLegPlay(legID string, req PlaybackRequest) (*PlaybackSta
 	playbackID := "pb-" + uuid.New().String()[:8]
 	player := playback.NewPlayer(s.Log)
 	player.SetVolume(req.Volume)
+	player.SetFileDir(s.Config.PlaybackFileDir)
 
 	legPlayers.Lock()
 	if legPlayers.m[legID] == nil {
@@ -213,6 +217,9 @@ func (s *Server) doStartRoomPlay(roomID string, req PlaybackRequest) (*PlaybackS
 	if req.Volume < -8 || req.Volume > 8 {
 		return nil, newAPIError(http.StatusBadRequest, "volume must be between -8 and 8")
 	}
+	if err := s.checkPlaybackURL(req.URL); err != nil {
+		return nil, err
+	}
 	parts := rm.Participants()
 	if len(parts) == 0 {
 		return nil, newAPIError(http.StatusConflict, "room has no participants")
@@ -224,6 +231,7 @@ func (s *Server) doStartRoomPlay(roomID string, req PlaybackRequest) (*PlaybackS
 
 	player := playback.NewPlayer(s.Log)
 	player.SetVolume(req.Volume)
+	player.SetFileDir(s.Config.PlaybackFileDir)
 	roomPlayers.Lock()
 	if roomPlayers.m[roomID] == nil {
 		roomPlayers.m[roomID] = make(map[string]*playback.Player)
@@ -463,4 +471,17 @@ func (w *legPlaybackWriter) Write(p []byte) (int, error) {
 		return 0, err
 	}
 	return len(p), nil
+}
+
+// checkPlaybackURL refuses a file:// URL up front (400) when PLAYBACK_FILE_DIR
+// is unset or the file is not a regular file inside it, so the caller learns
+// at once instead of from a failed playback event.
+func (s *Server) checkPlaybackURL(rawURL string) error {
+	if !playback.IsFileURL(rawURL) {
+		return nil
+	}
+	if _, err := playback.ResolveFileURL(rawURL, s.Config.PlaybackFileDir); err != nil {
+		return newAPIError(http.StatusBadRequest, "%s", err.Error())
+	}
+	return nil
 }

@@ -48,10 +48,18 @@ type Player struct {
 	// the start of every play; atomic because the streaming goroutine writes it
 	// while PlayedMillis reads it.
 	playedFrames atomic.Int64
+	// fileDir is the folder file:// URLs may read from; "" refuses them.
+	fileDir string
 }
 
 func NewPlayer(log *slog.Logger) *Player {
 	return &Player{log: log}
+}
+
+// SetFileDir allows file:// URLs for files inside dir (PLAYBACK_FILE_DIR).
+// An empty dir, the default, refuses them.
+func (p *Player) SetFileDir(dir string) {
+	p.fileDir = dir
 }
 
 // SetVolume sets the playback volume level. Range: -8 (quietest) to 8 (loudest).
@@ -233,6 +241,9 @@ type downloadResult struct {
 
 // downloadToTemp fetches url into a temp file and returns the file and detected format.
 func (p *Player) downloadToTemp(ctx context.Context, url, mimeType string) (downloadResult, error) {
+	if IsFileURL(url) {
+		return p.copyLocalToTemp(url, mimeType)
+	}
 	client := &http.Client{
 		Transport: &http.Transport{
 			ResponseHeaderTimeout: 30 * time.Second,

@@ -312,6 +312,10 @@ info:
           group: Recording & storage
           default: /tmp/recordings
           description: Local directory for recording output files
+        - name: PLAYBACK_FILE_DIR
+          group: Recording & storage
+          default: ""
+          description: Folder whose files playback may read with file:///path URLs; unset refuses file:// URLs
         - name: S3_BUCKET
           group: Recording & storage
           default: ""
@@ -4649,7 +4653,7 @@ components:
             properties:
                 url:
                     type: string
-                    description: URL of the audio file (mutually exclusive with tone)
+                    description: 'URL of the audio file (mutually exclusive with tone): http(s)://, or file:///path for a file inside PLAYBACK_FILE_DIR'
                     format: uri
                 tone:
                     type: string
