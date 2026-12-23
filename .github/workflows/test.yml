@@ -1,0 +1,47 @@
+name: test
+
+# Runs the checks of build.yml's test job on pull requests and on pushes to
+# any branch but master (master runs build.yml, which also builds and pushes
+# the image). Also checks that openapi.yaml and asyncapi.yaml match what the
+# generators produce from the Go sources.
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "These files are not gofmt-formatted:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: build
+        run: go build ./...
+      - name: vet
+        run: go vet ./...
+      - name: unit tests
+        run: go test ./internal/... -count=1 -timeout=120s
+      - name: specs match the generators
+        run: |
+          make specs
+          if ! git diff --exit-code -- openapi.yaml asyncapi.yaml; then
+            echo "openapi.yaml / asyncapi.yaml differ from the generated ones: run 'make specs' and commit the result."
+            exit 1
+          fi
+      - name: lint openapi.yaml
+        run: make lint-specs
