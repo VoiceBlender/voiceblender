@@ -514,6 +514,8 @@ func configVars() *seq {
 		{Name: "DEEPGRAM_API_KEY", Group: "Speech & AI providers", Default: "", Description: "API key for Deepgram STT, TTS and Voice Agent"},
 		{Name: "DEEPGRAM_BASE_URL", Group: "Speech & AI providers", Default: "https://api.deepgram.com", Description: "Deepgram API origin for STT, TTS and Voice Agent; set https://api.eu.deepgram.com for the EU endpoint"},
 		{Name: "DEEPGRAM_MIP_OPT_OUT", Group: "Speech & AI providers", Default: "false", Description: "true opts every Deepgram STT, TTS and Voice Agent request out of the Model Improvement Program"},
+		{Name: "TELNYX_API_KEY", Group: "Speech & AI providers", Default: "", Description: "API key for Telnyx TTS"},
+		{Name: "TELNYX_BASE_URL", Group: "Speech & AI providers", Default: "https://api.telnyx.com", Description: "Telnyx API origin for TTS"},
 		{Name: "AZURE_SPEECH_KEY", Group: "Speech & AI providers", Default: "", Description: "Subscription key for Azure Cognitive Speech Services (TTS and STT)"},
 		{Name: "AZURE_SPEECH_REGION", Group: "Speech & AI providers", Default: "eastus", Description: "Azure region for Speech Services (e.g. eastus, westeurope)"},
 		{Name: "SPEECHMATICS_API_KEY", Group: "Speech & AI providers", Default: "", Description: "API key for Speechmatics STT"},

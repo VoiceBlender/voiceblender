@@ -47,6 +47,8 @@ Full documentation, guides and API reference: <https://voiceblender.org/docs/>
 | `DEEPGRAM_API_KEY` | | API key for Deepgram STT, TTS and Voice Agent |
 | `DEEPGRAM_BASE_URL` | `https://api.deepgram.com` | Deepgram API origin, used for STT (`deepgram`, `deepgram_flux`), TTS and the Voice Agent (WebSocket URLs are derived from it). Set `https://api.eu.deepgram.com` for the EU endpoint. With the default origin the Voice Agent uses `wss://agent.deepgram.com`; with any other origin it uses `<origin>/v1/agent/converse`. |
 | `DEEPGRAM_MIP_OPT_OUT` | `false` | `true` opts every Deepgram request out of the Model Improvement Program: `mip_opt_out=true` on STT and TTS, and `"mip_opt_out": true` in the Voice Agent `Settings` message (overriding any value in the request's `settings`). |
+| `TELNYX_API_KEY` | | API key for Telnyx TTS |
+| `TELNYX_BASE_URL` | `https://api.telnyx.com` | Telnyx API origin for TTS |
 | `AZURE_SPEECH_KEY` | | Subscription key for Azure Cognitive Speech Services (TTS and STT) |
 | `AZURE_SPEECH_REGION` | `eastus` | Azure region for Speech Services (e.g. `eastus`, `westeurope`) |
 | `SPEECHMATICS_API_KEY` | | API key for Speechmatics STT |

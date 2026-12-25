@@ -348,6 +348,14 @@ func (s *Server) resolveTTSProvider(req TTSRequest) (tts.Provider, string) {
 			return nil, ""
 		}
 		provider, name = tts.NewDeepgram(apiKey, s.Config.Deepgram, s.Log), "deepgram"
+	case "telnyx":
+		if apiKey == "" {
+			apiKey = s.Config.TelnyxAPIKey
+		}
+		if apiKey == "" {
+			return nil, ""
+		}
+		provider, name = tts.NewTelnyx(apiKey, s.Config.Telnyx, s.Log), "telnyx"
 	case "azure":
 		if apiKey == "" {
 			apiKey = s.Config.AzureSpeechKey

@@ -51,6 +51,8 @@ type Config struct {
 	VAPI               providercfg.VAPI
 	DeepgramAPIKey     string
 	Deepgram           providercfg.Deepgram
+	TelnyxAPIKey       string
+	Telnyx             providercfg.Telnyx
 	AzureSpeechKey     string
 	AzureSpeechRegion  string
 	SpeechmaticsAPIKey string
@@ -255,6 +257,8 @@ func Load() Config {
 		VAPI:                      providercfg.VAPI{BaseURL: envOr("VAPI_BASE_URL", providercfg.VAPIDefaultBaseURL)},
 		DeepgramAPIKey:            os.Getenv("DEEPGRAM_API_KEY"),
 		Deepgram:                  deepgram,
+		TelnyxAPIKey:              os.Getenv("TELNYX_API_KEY"),
+		Telnyx:                    providercfg.Telnyx{BaseURL: envOr("TELNYX_BASE_URL", providercfg.TelnyxDefaultBaseURL)},
 		AzureSpeechKey:            os.Getenv("AZURE_SPEECH_KEY"),
 		AzureSpeechRegion:         envOr("AZURE_SPEECH_REGION", "eastus"),
 		SpeechmaticsAPIKey:        os.Getenv("SPEECHMATICS_API_KEY"),

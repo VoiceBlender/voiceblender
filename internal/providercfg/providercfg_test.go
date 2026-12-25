@@ -46,6 +46,19 @@ func TestElevenLabsURLs(t *testing.T) {
 	}
 }
 
+func TestTelnyxURLs(t *testing.T) {
+	tests := []struct{ base, want string }{
+		{"", "https://api.telnyx.com"},
+		{"https://api.telnyx.com/", "https://api.telnyx.com"},
+		{"http://telnyx-proxy:8080", "http://telnyx-proxy:8080"},
+	}
+	for _, tt := range tests {
+		if got := (Telnyx{BaseURL: tt.base}).HTTPBase(); got != tt.want {
+			t.Errorf("Telnyx{%q}.HTTPBase() = %q, want %q", tt.base, got, tt.want)
+		}
+	}
+}
+
 func TestVAPIURLs(t *testing.T) {
 	tests := []struct{ base, want string }{
 		{"", "https://api.vapi.ai/call"},
