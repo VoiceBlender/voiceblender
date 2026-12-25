@@ -280,6 +280,14 @@ info:
           group: Speech & AI providers
           default: "false"
           description: true opts every Deepgram STT, TTS and Voice Agent request out of the Model Improvement Program
+        - name: TELNYX_API_KEY
+          group: Speech & AI providers
+          default: ""
+          description: API key for Telnyx TTS
+        - name: TELNYX_BASE_URL
+          group: Speech & AI providers
+          default: https://api.telnyx.com
+          description: Telnyx API origin for TTS
         - name: AZURE_SPEECH_KEY
           group: Speech & AI providers
           default: ""
@@ -4904,7 +4912,7 @@ components:
                     description: Text to synthesize
                 voice:
                     type: string
-                    description: 'Provider-specific voice identifier. ElevenLabs: voice name or ID. AWS Polly: voice ID (e.g. Joanna, Matthew). Google Cloud: voice name — either full format (e.g. en-US-Neural2-F) or short name for Gemini models (e.g. Achernar, Kore). Deepgram: model name (e.g. aura-2-asteria-en).'
+                    description: 'Provider-specific voice identifier. ElevenLabs: voice name or ID. AWS Polly: voice ID (e.g. Joanna, Matthew). Google Cloud: voice name — either full format (e.g. en-US-Neural2-F) or short name for Gemini models (e.g. Achernar, Kore). Deepgram: model name (e.g. aura-2-asteria-en). Telnyx: Provider.Model.VoiceId (e.g. Telnyx.KokoroTTS.af_heart).'
                 model_id:
                     type: string
                     description: 'Provider-specific model/engine. ElevenLabs: model ID. AWS Polly: engine (standard, neural, long-form, generative; default neural). Google Cloud: model name (e.g. gemini-2.5-pro-tts, chirp3-hd).'
@@ -4922,15 +4930,16 @@ components:
                     maximum: 8
                 provider:
                     type: string
-                    description: 'TTS provider: "elevenlabs" (default), "aws", "google", or "deepgram"'
+                    description: 'TTS provider: "elevenlabs" (default), "aws", "google", "deepgram", or "telnyx"'
                     enum:
                         - elevenlabs
                         - aws
                         - google
                         - deepgram
+                        - telnyx
                 api_key:
                     type: string
-                    description: 'ElevenLabs: API key override (falls back to ELEVENLABS_API_KEY env var). AWS: optional ACCESS_KEY:SECRET_KEY override (falls back to default AWS credential chain). Google Cloud: optional API key override (falls back to Application Default Credentials). Deepgram: API key override (falls back to DEEPGRAM_API_KEY env var).'
+                    description: 'ElevenLabs: API key override (falls back to ELEVENLABS_API_KEY env var). AWS: optional ACCESS_KEY:SECRET_KEY override (falls back to default AWS credential chain). Google Cloud: optional API key override (falls back to Application Default Credentials). Deepgram: API key override (falls back to DEEPGRAM_API_KEY env var). Telnyx: API key override (falls back to TELNYX_API_KEY env var).'
             required:
                 - text
                 - voice
