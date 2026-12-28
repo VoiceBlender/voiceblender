@@ -413,21 +413,8 @@ func (e *G722Encoder) EncodeInto(dst []byte, samples []int16) ([]byte, error) {
 
 	for i := 0; i < numPairs*2; i += 2 {
 		// QMF analysis filter
-		xin0 := int(samples[i])
-		if xin0 > 16350 {
-			xin0 = 16350
-		} else if xin0 < -16350 {
-			xin0 = -16350
-		}
-		e.qmfX[e.qmfPtr] = xin0
-
-		xin1 := int(samples[i+1])
-		if xin1 > 16350 {
-			xin1 = 16350
-		} else if xin1 < -16350 {
-			xin1 = -16350
-		}
-		e.qmfY[e.qmfPtr] = xin1
+		e.qmfX[e.qmfPtr] = int(samples[i])
+		e.qmfY[e.qmfPtr] = int(samples[i+1])
 
 		e.qmfPtr++
 		if e.qmfPtr >= 12 {
@@ -438,8 +425,8 @@ func (e *G722Encoder) EncodeInto(dst []byte, samples []int16) ([]byte, error) {
 		sumeven := g722CircularDot(&e.qmfY, &g722QMFCoeffsRev, e.qmfPtr)
 
 		// Shift by 14: 12 for QMF gain + 1 for summing two filters + 1 for 15-bit G.722 input
-		xlow := (sumeven + sumodd) >> 14
-		xhigh := (sumeven - sumodd) >> 14
+		xlow := g722Saturate15((sumeven + sumodd) >> 14)
+		xhigh := g722Saturate15((sumeven - sumodd) >> 14)
 
 		// Block 1L, SUBTRA
 		el := g722Saturate16(xlow - e.bandLow.s)
