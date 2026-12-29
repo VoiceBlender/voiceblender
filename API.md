@@ -1372,13 +1372,24 @@ Start audio playback to a leg. Fetches audio from a URL or generates a built-in 
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `url` | string | one of `url` or `tone` | URL of the audio file: `http(s)://`, or `file:///path` for a file inside `PLAYBACK_FILE_DIR` (refused with `400` when that is unset or the file is outside it) |
+| `url` | string | one of `url` or `tone` | URL of the audio file: `http(s)://`, or `file:///path` for a file inside `PLAYBACK_FILE_DIR` (refused with `400` when that is unset, or when the file is missing, unreadable or outside it) |
 | `tone` | string | one of `url` or `tone` | Built-in telephone tone name (see below) |
 | `mime_type` | string | with `url` | MIME type (`audio/wav`) |
 | `repeat` | integer | no | Repeat count (0/1=once, -1=infinite) |
 | `volume` | integer | no | Volume adjustment (-8 to 8, ~3dB/step) |
 
 `url` and `tone` are mutually exclusive — provide exactly one.
+
+**Local files:** with `PLAYBACK_FILE_DIR=/srv/prompts`, play a file from that folder:
+
+```json
+{
+  "url": "file:///srv/prompts/unavailable.wav",
+  "mime_type": "audio/wav"
+}
+```
+
+A file that is missing, unreadable, not a regular file or outside the folder always gives the same `400` (`audio file not found or not allowed`); the cause is in the server log.
 
 **Tone names:** Format is `{country}_{type}` or bare `{type}` (defaults to US).
 - Types: `ringback`, `busy`, `dial`, `congestion`
@@ -3096,7 +3107,7 @@ Play audio to a room. Accepts a URL or a built-in telephone tone (same tone name
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `url` | string | one of `url` or `tone` | URL of the audio file: `http(s)://`, or `file:///path` for a file inside `PLAYBACK_FILE_DIR` (refused with `400` when that is unset or the file is outside it) |
+| `url` | string | one of `url` or `tone` | URL of the audio file: `http(s)://`, or `file:///path` for a file inside `PLAYBACK_FILE_DIR` (refused with `400` when that is unset, or when the file is missing, unreadable or outside it) |
 | `tone` | string | one of `url` or `tone` | Built-in telephone tone name |
 | `mime_type` | string | with `url` | MIME type (`audio/wav`) |
 | `repeat` | integer | no | Repeat count (0/1=once, -1=infinite) |
@@ -4862,6 +4873,7 @@ All errors return:
 | `SIP_HOST` | `voiceblender` | SIP User-Agent name |
 | `ICE_SERVERS` | `stun:stun.l.google.com:19302` | STUN/TURN URLs (comma-separated) |
 | `RECORDING_DIR` | `/tmp/recordings` | Recording output directory |
+| `PLAYBACK_FILE_DIR` | _(none)_ | Folder whose files playback may read with `file:///path` URLs. Unset refuses `file://` URLs. See [CONFIGURATION.md](CONFIGURATION.md). |
 | `LOG_LEVEL` | `info` | Log level (`debug`, `info`, `warn`, `error`). Verbatim transcript text, DTMF digits and full event payloads are logged only at `debug`. |
 | `WEBHOOK_URL` | _(none)_ | Global webhook URL. Events without a per-leg or per-room webhook are delivered here. |
 | `WEBHOOK_SECRET` | _(none)_ | HMAC-SHA256 signing secret for the global webhook. |

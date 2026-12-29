@@ -4,20 +4,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
-
-// Local audio files. A playback URL may be file:///path/to/audio.wav when
-// PLAYBACK_FILE_DIR is set; the file must resolve, symlinks included, to a
-// regular file inside that folder. Without the setting, file:// URLs are
-// refused, so the API cannot be used to read arbitrary files on the host.
 
 var (
 	ErrFilePlaybackDisabled = errors.New("file:// playback is disabled (set PLAYBACK_FILE_DIR)")
-	ErrFileOutsideDir       = errors.New("file is outside PLAYBACK_FILE_DIR")
+	// ErrFileNotAllowed is the same for every path failure so callers cannot
+	// probe which files exist on the host; the cause is only logged.
+	ErrFileNotAllowed = errors.New("audio file not found or not allowed")
 )
 
 // IsFileURL reports whether rawURL uses the file scheme.
@@ -25,79 +24,86 @@ func IsFileURL(rawURL string) bool {
 	return len(rawURL) >= 5 && strings.EqualFold(rawURL[:5], "file:")
 }
 
-// ResolveFileURL turns a file:// URL into the path of a regular file inside
-// dir. dir must be set; the result is the file's real path.
-func ResolveFileURL(rawURL, dir string) (string, error) {
+// OpenFileURL opens the regular file inside dir that a file:// URL names.
+func OpenFileURL(log *slog.Logger, rawURL, dir string) (*os.File, error) {
 	if dir == "" {
-		return "", ErrFilePlaybackDisabled
+		return nil, ErrFilePlaybackDisabled
 	}
 	u, err := url.Parse(rawURL)
 	if err != nil || !strings.EqualFold(u.Scheme, "file") {
-		return "", fmt.Errorf("invalid file URL %q", rawURL)
+		return nil, fmt.Errorf("invalid file URL %q", rawURL)
 	}
 	if u.Host != "" && !strings.EqualFold(u.Host, "localhost") {
-		return "", fmt.Errorf("file URL must not name a host: %q", rawURL)
+		return nil, fmt.Errorf("file URL must not name a host: %q", rawURL)
 	}
-	if u.Path == "" || !filepath.IsAbs(u.Path) {
-		return "", fmt.Errorf("file URL needs an absolute path: %q", rawURL)
+	if !filepath.IsAbs(u.Path) {
+		return nil, fmt.Errorf("file URL needs an absolute path: %q", rawURL)
 	}
-	root, err := filepath.EvalSymlinks(dir)
+	f, err := openInDir(u.Path, dir)
 	if err != nil {
-		return "", fmt.Errorf("PLAYBACK_FILE_DIR: %w", err)
+		log.Warn("file playback refused", "url", rawURL, "error", err)
+		return nil, ErrFileNotAllowed
 	}
-	if root, err = filepath.Abs(root); err != nil {
-		return "", fmt.Errorf("PLAYBACK_FILE_DIR: %w", err)
-	}
-	real, err := filepath.EvalSymlinks(filepath.Clean(u.Path))
-	if err != nil {
-		return "", fmt.Errorf("audio file: %w", err)
-	}
-	rel, err := filepath.Rel(root, real)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", ErrFileOutsideDir
-	}
-	st, err := os.Stat(real)
-	if err != nil {
-		return "", fmt.Errorf("audio file: %w", err)
-	}
-	if !st.Mode().IsRegular() {
-		return "", fmt.Errorf("audio file is not a regular file: %q", rawURL)
-	}
-	return real, nil
+	return f, nil
 }
 
-// copyLocalToTemp copies a local audio file into a temp file, the same shape
-// downloadToTemp gives a fetched URL. The caller removes the temp file after
-// playback, so the original is never handed out directly.
-func (p *Player) copyLocalToTemp(rawURL, mimeType string) (downloadResult, error) {
-	path, err := ResolveFileURL(rawURL, p.fileDir)
+func openInDir(path, dir string) (*os.File, error) {
+	base, rel, err := relToDir(path, dir)
 	if err != nil {
-		return downloadResult{}, err
+		return nil, err
 	}
-	src, err := os.Open(path)
+	root, err := os.OpenRoot(base)
 	if err != nil {
-		return downloadResult{}, fmt.Errorf("open audio file: %w", err)
+		return nil, err
 	}
-	defer src.Close()
+	defer root.Close()
 
-	tmpFile, err := os.CreateTemp("", "vb-playback-*")
+	// O_NONBLOCK keeps a FIFO from blocking the open.
+	f, err := root.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return downloadResult{}, fmt.Errorf("create temp file: %w", err)
+		return nil, err
 	}
-	fail := func(err error) (downloadResult, error) {
-		tmpFile.Close()
-		os.Remove(tmpFile.Name())
+	st, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		f.Close()
+		return nil, errors.New("not a regular file")
+	}
+	return f, nil
+}
+
+// relToDir compares path with dir as text only: path must not be looked up
+// before it is known to be inside. dir may be given by its real path too.
+func relToDir(path, dir string) (base, rel string, err error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", "", err
+	}
+	resolved, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return "", "", err
+	}
+	for _, base := range []string{abs, resolved} {
+		rel, err := filepath.Rel(base, path)
+		if err == nil && rel != "." && filepath.IsLocal(rel) {
+			return base, rel, nil
+		}
+	}
+	return "", "", errors.New("outside PLAYBACK_FILE_DIR")
+}
+
+func (p *Player) openLocal(rawURL, mimeType string) (downloadResult, error) {
+	f, err := OpenFileURL(p.log, rawURL, p.fileDir)
+	if err != nil {
 		return downloadResult{}, err
 	}
-	if _, err := io.Copy(tmpFile, src); err != nil {
-		return fail(fmt.Errorf("copy audio file: %w", err))
+	det := detectFormat(f.Name(), mimeType, f)
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		f.Close()
+		return downloadResult{}, fmt.Errorf("seek audio file: %w", err)
 	}
-	if _, err := tmpFile.Seek(0, io.SeekStart); err != nil {
-		return fail(fmt.Errorf("seek temp file: %w", err))
-	}
-	det := detectFormat(path, mimeType, tmpFile)
-	if _, err := tmpFile.Seek(0, io.SeekStart); err != nil {
-		return fail(fmt.Errorf("seek temp file: %w", err))
-	}
-	return downloadResult{file: tmpFile, format: det.kind, sampleRate: det.sampleRate}, nil
+	return downloadResult{file: f, format: det.kind, sampleRate: det.sampleRate}, nil
 }

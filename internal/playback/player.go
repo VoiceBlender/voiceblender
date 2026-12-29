@@ -48,16 +48,14 @@ type Player struct {
 	// the start of every play; atomic because the streaming goroutine writes it
 	// while PlayedMillis reads it.
 	playedFrames atomic.Int64
-	// fileDir is the folder file:// URLs may read from; "" refuses them.
-	fileDir string
+	fileDir      string
 }
 
 func NewPlayer(log *slog.Logger) *Player {
 	return &Player{log: log}
 }
 
-// SetFileDir allows file:// URLs for files inside dir (PLAYBACK_FILE_DIR).
-// An empty dir, the default, refuses them.
+// SetFileDir allows file:// URLs for files inside dir; "" refuses them.
 func (p *Player) SetFileDir(dir string) {
 	p.fileDir = dir
 }
@@ -189,14 +187,16 @@ func (p *Player) playAt(ctx context.Context, writer io.Writer, url string, mimeT
 		repeat = 1
 	}
 
-	// Download the file to a temp file first. This avoids:
+	// Download a remote file to a temp file first. This avoids:
 	// - HTTP timeouts killing long-running streams
 	// - Re-fetching the URL on every loop iteration
-	dl, err := p.downloadToTemp(ctx, url, mimeType)
+	dl, err := p.openSource(ctx, url, mimeType)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(dl.file.Name())
+	if dl.temp {
+		defer os.Remove(dl.file.Name())
+	}
 	defer dl.file.Close()
 
 	for iteration := 0; repeat < 0 || iteration < repeat; iteration++ {
@@ -208,7 +208,7 @@ func (p *Player) playAt(ctx context.Context, writer io.Writer, url string, mimeT
 
 		// Seek back to beginning for each iteration.
 		if _, err := dl.file.Seek(0, io.SeekStart); err != nil {
-			return fmt.Errorf("seek temp file: %w", err)
+			return fmt.Errorf("seek audio file: %w", err)
 		}
 
 		if iteration == 0 && p.onStart != nil {
@@ -237,13 +237,18 @@ type downloadResult struct {
 	file       *os.File
 	format     audioFormat
 	sampleRate uint32 // only set for formatRawPCM
+	temp       bool   // file is ours to delete after playback
+}
+
+func (p *Player) openSource(ctx context.Context, url, mimeType string) (downloadResult, error) {
+	if IsFileURL(url) {
+		return p.openLocal(url, mimeType)
+	}
+	return p.downloadToTemp(ctx, url, mimeType)
 }
 
 // downloadToTemp fetches url into a temp file and returns the file and detected format.
 func (p *Player) downloadToTemp(ctx context.Context, url, mimeType string) (downloadResult, error) {
-	if IsFileURL(url) {
-		return p.copyLocalToTemp(url, mimeType)
-	}
 	client := &http.Client{
 		Transport: &http.Transport{
 			ResponseHeaderTimeout: 30 * time.Second,
@@ -292,7 +297,7 @@ func (p *Player) downloadToTemp(ctx context.Context, url, mimeType string) (down
 		return downloadResult{}, fmt.Errorf("seek temp file: %w", err)
 	}
 
-	return downloadResult{file: tmpFile, format: det.kind, sampleRate: det.sampleRate}, nil
+	return downloadResult{file: tmpFile, format: det.kind, sampleRate: det.sampleRate, temp: true}, nil
 }
 
 func (p *Player) Stop() {

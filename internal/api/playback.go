@@ -473,15 +473,16 @@ func (w *legPlaybackWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// checkPlaybackURL refuses a file:// URL up front (400) when PLAYBACK_FILE_DIR
-// is unset or the file is not a regular file inside it, so the caller learns
-// at once instead of from a failed playback event.
+// checkPlaybackURL refuses an unplayable file:// URL with a 400 up front
+// instead of a later playback.error event.
 func (s *Server) checkPlaybackURL(rawURL string) error {
 	if !playback.IsFileURL(rawURL) {
 		return nil
 	}
-	if _, err := playback.ResolveFileURL(rawURL, s.Config.PlaybackFileDir); err != nil {
+	f, err := playback.OpenFileURL(s.Log, rawURL, s.Config.PlaybackFileDir)
+	if err != nil {
 		return newAPIError(http.StatusBadRequest, "%s", err.Error())
 	}
+	f.Close()
 	return nil
 }
