@@ -81,6 +81,31 @@ func TestTelnyx_DefaultVoiceAndPerRequestAPIKey(t *testing.T) {
 	}
 }
 
+func TestTelnyx_MimeType(t *testing.T) {
+	for contentType, want := range map[string]string{
+		"audio/pcm":                "audio/pcm;rate=24000",
+		"audio/pcm; charset=utf-8": "audio/pcm;rate=24000",
+		"audio/pcm;rate=8000":      "audio/pcm;rate=8000",
+		"audio/mpeg":               "audio/mpeg",
+		"audio/wav":                "audio/wav",
+		"":                         "",
+	} {
+		p := newTelnyxWithServer(t, "test-key", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header()["Content-Type"] = []string{contentType}
+		})
+
+		res, err := p.Synthesize(context.Background(), "hello", Options{})
+		if err != nil {
+			t.Fatalf("Synthesize: %v", err)
+		}
+		res.Audio.Close()
+
+		if res.MimeType != want {
+			t.Errorf("Content-Type %q: MimeType = %q, want %q", contentType, res.MimeType, want)
+		}
+	}
+}
+
 func TestTelnyx_ErrorResponse(t *testing.T) {
 	p := newTelnyxWithServer(t, "bad-key", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)

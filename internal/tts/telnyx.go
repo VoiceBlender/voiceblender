@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 
 	"github.com/VoiceBlender/voiceblender/internal/providercfg"
@@ -74,9 +75,18 @@ func (t *Telnyx) Synthesize(ctx context.Context, text string, opts Options) (*Re
 		return nil, fmt.Errorf("telnyx: status %d: %s", resp.StatusCode, string(errBody))
 	}
 
-	// The container depends on the voice (MP3 or WAV), so pass the response's on.
 	return &Result{
 		Audio:    resp.Body,
-		MimeType: resp.Header.Get("Content-Type"),
+		MimeType: telnyxMimeType(resp.Header.Get("Content-Type")),
 	}, nil
+}
+
+// The container depends on the voice (MP3, WAV or headerless PCM). Headerless
+// PCM is 24 kHz and its Content-Type carries no rate.
+func telnyxMimeType(contentType string) string {
+	mediaType, params, err := mime.ParseMediaType(contentType)
+	if err == nil && mediaType == "audio/pcm" && params["rate"] == "" {
+		return "audio/pcm;rate=24000"
+	}
+	return contentType
 }
