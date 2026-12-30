@@ -688,7 +688,7 @@ type PlaybackRequest struct {
 }
 
 var playbackRequestFields = map[string]FieldEnrichment{
-	"url":       {Description: "URL of the audio file (mutually exclusive with tone)", Format: "uri"},
+	"url":       {Description: "URL of the audio file (mutually exclusive with tone): http(s)://, or file:///path for a file inside PLAYBACK_FILE_DIR", Format: "uri"},
 	"tone":      {Description: "Built-in telephone tone name. Format: {country}_{type} or bare {type} (defaults to US). Types: ringback, busy, dial, congestion. Countries: us, gb, de, fr, au, jp, it, in, br, pl, ru. Examples: us_ringback, gb_busy, dial."},
 	"mime_type": {Description: "MIME type (e.g. audio/wav). Required when using url."},
 	"repeat":    {Description: "Number of times to repeat playback (url only)", Default: 0},

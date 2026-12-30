@@ -503,6 +503,7 @@ func configVars() *seq {
 		{Name: "AMRNB_OCTET_ALIGNED", Group: "Media & codecs", Default: "true", Description: "Offer octet-aligned AMR-NB framing (RFC 4867) in outbound SDP. When false, offers bandwidth-efficient framing. On answers, VoiceBlender always echoes the framing the peer negotiated."},
 		{Name: "SIP_OPUS_BITRATE", Group: "Media & codecs", Default: "24000", Description: "Target bitrate (bps) of the Opus encoder on SIP legs. Must be in 6000..510000; out-of-range values clamp. Per call it is lowered to the peer's maxaveragebitrate when that is smaller, and the coded audio bandwidth is capped to the peer's maxplaybackrate (RFC 7587)."},
 		{Name: "RECORDING_DIR", Group: "Recording & storage", Default: "/tmp/recordings", Description: "Local directory for recording output files"},
+		{Name: "PLAYBACK_FILE_DIR", Group: "Recording & storage", Default: "", Description: "Folder whose files playback may read with file:///path URLs; unset refuses file:// URLs"},
 		{Name: "LOG_LEVEL", Group: "Server", Default: "info", Description: "Log verbosity: debug, info, warn, error. Transcript text, DTMF digits and event payloads are logged only at debug."},
 		{Name: "WEBHOOK_URL", Group: "Webhooks", Default: "", Description: "Global webhook URL for event delivery (fallback when no per-leg or per-room webhook is set)"},
 		{Name: "WEBHOOK_SECRET", Group: "Webhooks", Default: "", Description: "HMAC-SHA256 signing secret for the global webhook"},

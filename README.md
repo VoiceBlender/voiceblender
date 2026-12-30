@@ -33,7 +33,7 @@ A Go voice engine that connects SIP, WebRTC, WhatsApp, WebSocket and other call 
 - **Comfort noise** -- optional per-room background noise
 - **DTMF & Real-Time Text** -- RFC 4733 telephone-events and T.140 text
 - **Recording** -- per-leg, per-room or multi-track WAV with pause/resume and S3/GCS upload
-- **Playback** -- WAV/MP3 files and telephone tones
+- **Playback** -- WAV/MP3 files from a URL or a local folder, and telephone tones
 
 **AI**
 
