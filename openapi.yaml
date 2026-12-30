@@ -1041,7 +1041,7 @@ paths:
                             schema:
                                 $ref: '#/components/schemas/Error'
                 '409':
-                    description: Leg not connected, not a SIP leg, or replaces_leg_id is invalid
+                    description: Leg not connected or held, not a SIP leg, or replaces_leg_id is invalid
                     content:
                         application/json:
                             schema:
@@ -4975,7 +4975,7 @@ components:
                     description: SIP URI to transfer the call to (e.g. "sip:bob@example.com").
                 replaces_leg_id:
                     type: string
-                    description: ID of an existing connected SIP leg whose dialog should be replaced (attended transfer). Omit for blind transfer.
+                    description: ID of an existing connected or held SIP leg whose dialog should be replaced (attended transfer). Omit for blind transfer.
                 refer_to_headers:
                     type: object
                     additionalProperties:

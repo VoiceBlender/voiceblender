@@ -59,10 +59,13 @@ type SIPLeg struct {
 	createdAt     time.Time
 	answeredAt    time.Time     // zero if never answered
 	answerCh      chan struct{} // signaled by REST answer endpoint (inbound only)
+	provisionalMu sync.Mutex    // held while a 180 goes out, never while waiting for an ACK
+	answering     bool          // guarded by provisionalMu; set before the 200 goes out
 	connectedCh   chan struct{} // closed when leg reaches connected state
 	connectedOnce sync.Once     // ensures connectedCh is closed exactly once
 	onDTMF        func(digit rune)
-	onRTPTimeout  func() // called when no RTP received within timeout
+	onRTPTimeout  func()        // called when no RTP received within timeout
+	rtpIdle       time.Duration // overrides rtpTimeout in tests; zero = default
 	// onMediaRateChange fires when a mid-call renegotiation changes the rate of
 	// the leg's primary audio, so the room can resize what it built for the old
 	// one. See renegotiate.go.
@@ -224,7 +227,7 @@ func NewSIPInboundLeg(call *sipmod.InboundCall, engine *sipmod.Engine, log *slog
 		originHost:      originHost,
 		ctx:             ctx,
 		cancel:          cancel,
-		answerCh:        make(chan struct{}),
+		answerCh:        make(chan struct{}, 1), // an answer may come before anybody waits for it
 		connectedCh:     make(chan struct{}),
 		callID:          callID,
 		engine:          engine,
@@ -597,7 +600,7 @@ func (l *SIPLeg) SetSRTPMode(m sipmod.SRTPMode) {
 	}
 }
 
-// AnswerCh returns the channel that is closed when the REST answer endpoint is called.
+// AnswerCh returns the channel that is signalled when the REST answer endpoint is called.
 func (l *SIPLeg) AnswerCh() <-chan struct{} {
 	return l.answerCh
 }
@@ -746,6 +749,13 @@ func (l *SIPLeg) SendRinging(ctx context.Context) error {
 	if st != StateRinging {
 		return fmt.Errorf("leg is %s, not ringing", st)
 	}
+	// sipgo keeps the last response of the dialog and refuses a BYE unless it
+	// is a 2xx, so a 180 must not follow the 200.
+	l.provisionalMu.Lock()
+	defer l.provisionalMu.Unlock()
+	if l.answering {
+		return nil
+	}
 	if err := l.engine.DialogRespond(
 		l.inbound.Dialog,
 		sip.StatusRinging, "Ringing", nil,
@@ -811,6 +821,9 @@ func (l *SIPLeg) Answer(ctx context.Context) error {
 	if l.inbound == nil {
 		return fmt.Errorf("cannot answer outbound leg")
 	}
+	l.provisionalMu.Lock()
+	l.answering = true
+	l.provisionalMu.Unlock()
 
 	// If early media is active, reuse the existing SDP and RTP session.
 	l.mu.RLock()
@@ -1136,6 +1149,24 @@ func (l *SIPLeg) closeStream(s *mediaStream) {
 	s.close()
 }
 
+// rtpDeadline is when silence since lastRead ends the media session. Many
+// phones send no RTP until the call is answered, so the clock starts then.
+func (l *SIPLeg) rtpDeadline(lastRead time.Time) time.Time {
+	l.mu.RLock()
+	idle, answered := l.rtpIdle, l.answeredAt
+	l.mu.RUnlock()
+	if idle == 0 {
+		idle = rtpTimeout
+	}
+	switch {
+	case answered.IsZero():
+		lastRead = time.Now()
+	case answered.After(lastRead):
+		lastRead = answered
+	}
+	return lastRead.Add(idle)
+}
+
 // readLoop reads RTP packets from the UDP socket, decodes audio, and pushes
 // native-rate PCM frames into inFrames.
 func (l *SIPLeg) readLoop(s *mediaStream) {
@@ -1165,7 +1196,7 @@ func (l *SIPLeg) readLoop(s *mediaStream) {
 		if isHeld {
 			s.rtpSess.SetReadDeadline(time.Now().Add(2*time.Hour + time.Minute))
 		} else {
-			deadline := lastRead.Add(rtpTimeout)
+			deadline := l.rtpDeadline(lastRead)
 			if gaps != nil {
 				if at, ok := gaps.deadline(); ok && at.Before(deadline) {
 					deadline, gapDue = at, true
@@ -1205,6 +1236,10 @@ func (l *SIPLeg) readLoop(s *mediaStream) {
 			}
 			// Check for read deadline timeout (no RTP received).
 			if errors.As(err, &netErr) && netErr.Timeout() {
+				// The leg may have been answered while the read was blocked.
+				if time.Now().Before(l.rtpDeadline(lastRead)) {
+					continue
+				}
 				l.log.Info("RTP timeout", "leg_id", l.id, "stream_id", s.id, "timeout", rtpTimeout)
 				// Only the primary stream's silence means the call is dead; a
 				// secondary stream going quiet just closes that stream.

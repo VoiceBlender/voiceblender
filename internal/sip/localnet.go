@@ -139,6 +139,15 @@ func (e *Engine) inboundDialogContact(req *sip.Request) *sip.ContactHeader {
 	return &sip.ContactHeader{Address: uri}
 }
 
+// inDialogContact returns the Contact for a 2xx to an in-dialog INVITE or
+// UPDATE, where it is mandatory (RFC 3261 §20, RFC 3311 §5.2).
+func (e *Engine) inDialogContact(req *sip.Request) *sip.ContactHeader {
+	if c := e.inboundDialogContact(req); c != nil {
+		return c
+	}
+	return e.contactWithHost(e.publicHost)
+}
+
 // AdvertisedIPForPeer is AdvertisedIPForFamily narrowed by the peer's address:
 // a peer on a local network gets the local address rather than the external one.
 func (e *Engine) AdvertisedIPForPeer(family, peer string) string {

@@ -1056,10 +1056,10 @@ Without a body the leg ends with `cdr.reason: "api_hangup"`: a BYE on connected 
 
 ### POST /v1/legs/{id}/transfer
 
-Transfer a SIP leg to a third party using SIP REFER (RFC 3515). Supports both **blind** and **attended** flavours. The leg must be in `connected` state.
+Transfer a SIP leg to a third party using SIP REFER (RFC 3515). Supports both **blind** and **attended** flavours. The leg must be in `connected` or `held` state.
 
 - **Blind transfer** — `{"target": "sip:..."}`. We send REFER inside the leg's existing dialog; the peer dials the target. Progress is reported back to us via NOTIFY sipfrag and surfaces as `leg.transfer_progress` events. On terminal 2xx (`leg.transfer_completed`) the leg is hung up automatically.
-- **Attended transfer** — `{"target": "sip:...", "replaces_leg_id": "<uuid>"}`. The named leg must already be in `connected` state. Its dialog identity is embedded as a `Replaces` parameter on the Refer-To URI (RFC 3891) so the peer's INVITE replaces that dialog instead of creating a fresh one. Both legs are hung up on completion.
+- **Attended transfer** — `{"target": "sip:...", "replaces_leg_id": "<uuid>"}`. The named leg must already be in `connected` or `held` state. Its dialog identity is embedded as a `Replaces` parameter on the Refer-To URI (RFC 3891) so the peer's INVITE replaces that dialog instead of creating a fresh one. Both legs are hung up on completion.
 
 **Request:**
 
@@ -1073,7 +1073,7 @@ Transfer a SIP leg to a third party using SIP REFER (RFC 3515). Supports both **
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `target` | string | yes | SIP URI of the third party |
-| `replaces_leg_id` | string | no | Existing connected SIP leg whose dialog should be replaced (attended transfer). Omit for blind. |
+| `replaces_leg_id` | string | no | Existing connected or held SIP leg whose dialog should be replaced (attended transfer). Omit for blind. |
 | `refer_to_headers` | object | no | SIP headers (`name → value`) for the **transfer target**, embedded as URI headers in the Refer-To (RFC 3261 §19.1.1). The peer that receives the REFER copies them into the INVITE it sends to the target. Values are percent-encoded for you. |
 | `headers` | object | no | SIP headers (`name → value`) set on the **REFER request itself**, read by the peer that receives the REFER. A `Referred-By` given here replaces the default `<sip:{bind-ip}>`. |
 
@@ -4829,7 +4829,7 @@ sequence numbers stay contiguous.
 | `service_unavailable` | Remote returned 503 Service Unavailable |
 | `declined` | Remote returned 603 Decline |
 | `sip_{code}` | Other SIP failure response (e.g. `sip_500`) |
-| `rtp_timeout` | No RTP packets received for 30 seconds |
+| `rtp_timeout` | No RTP packets received for 30 seconds after the call was answered |
 | `session_expired` | SIP session timer expired without refresh (RFC 4028) |
 | `invite_failed` | INVITE failed for a non-SIP reason (transport error, DNS failure, etc.). With `SIP_TERMINATE_TX_ON_CONN_CLOSE=true`, also when the TCP or TLS connection closed before the final response, even after a provisional one |
 | `connect_failed` | Call answered but media/codec negotiation failed |

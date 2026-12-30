@@ -769,6 +769,7 @@ func (e *Engine) handleReInvite(req *sip.Request, tx sip.ServerTransaction) {
 	res := sip.NewResponseFromRequest(req, sip.StatusOK, "OK", answerSDP)
 	res.AppendHeader(e.ServerHeader())
 	res.AppendHeader(e.AllowHeader())
+	res.AppendHeader(e.inDialogContact(req))
 	if len(answerSDP) > 0 {
 		res.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
 	}
@@ -894,6 +895,7 @@ func (e *Engine) handleUpdate(req *sip.Request, tx sip.ServerTransaction) {
 	res := sip.NewResponseFromRequest(req, sip.StatusOK, "OK", answerSDP)
 	res.AppendHeader(e.ServerHeader())
 	res.AppendHeader(e.AllowHeader())
+	res.AppendHeader(e.inDialogContact(req))
 	if len(answerSDP) > 0 {
 		res.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
 	}

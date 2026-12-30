@@ -425,6 +425,36 @@ func TestTransfer_NotConnected(t *testing.T) {
 	httpDelete(t, fmt.Sprintf("%s/v1/legs/%s", instA.baseURL(), lv.ID))
 }
 
+// TestTransfer_HeldLeg: phones hold a call before transferring it.
+func TestTransfer_HeldLeg(t *testing.T) {
+	instA := newTestInstance(t, "instance-a")
+	instB := newTestInstanceWithOpts(t, "instance-b", func(c *config.Config) {
+		c.SIPReferAutoDial = true
+	})
+	instC := newTestInstance(t, "instance-c")
+
+	outboundID, _ := establishCall(t, instA, instB)
+	if r := httpPost(t, fmt.Sprintf("%s/v1/legs/%s/hold", instA.baseURL(), outboundID), nil); r.StatusCode >= 300 {
+		t.Fatalf("hold: status %d", r.StatusCode)
+	}
+	instA.collector.waitForMatch(t, events.LegHold, func(e events.Event) bool {
+		return e.Data.GetLegID() == outboundID
+	}, 3*time.Second)
+
+	tr := httpPost(t, fmt.Sprintf("%s/v1/legs/%s/transfer", instA.baseURL(), outboundID), map[string]interface{}{
+		"target": fmt.Sprintf("sip:test@127.0.0.1:%d", instC.sipPort),
+	})
+	if tr.StatusCode != http.StatusAccepted {
+		t.Fatalf("transfer: status %d", tr.StatusCode)
+	}
+	inboundOnC := waitForInboundLeg(t, instC.baseURL(), 5*time.Second)
+	httpPost(t, fmt.Sprintf("%s/v1/legs/%s/answer", instC.baseURL(), inboundOnC.ID), nil)
+	instA.collector.waitForMatch(t, events.LegTransferCompleted, func(e events.Event) bool {
+		return e.Data.GetLegID() == outboundID
+	}, 5*time.Second)
+	httpDelete(t, fmt.Sprintf("%s/v1/legs/%s", instC.baseURL(), inboundOnC.ID))
+}
+
 // TestTransfer_BadRequest: invalid target URI → 400.
 func TestTransfer_BadRequest(t *testing.T) {
 	instA := newTestInstance(t, "instance-a")

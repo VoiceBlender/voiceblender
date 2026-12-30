@@ -62,8 +62,8 @@ func (l *SIPLeg) Transfer(ctx context.Context, target string, replaces *sipmod.R
 	l.mu.RLock()
 	st := l.state
 	l.mu.RUnlock()
-	if st != StateConnected {
-		return fmt.Errorf("leg is %s, must be connected to transfer", st)
+	if st != StateConnected && st != StateHeld {
+		return fmt.Errorf("leg is %s, must be connected or held to transfer", st)
 	}
 
 	var dialog interface{}

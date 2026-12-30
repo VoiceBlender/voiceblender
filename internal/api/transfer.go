@@ -95,8 +95,8 @@ func (s *Server) doTransferLeg(legID string, req TransferRequest) (*TransferLegR
 	if !ok {
 		return nil, newAPIError(http.StatusConflict, "transfer is supported only on SIP legs")
 	}
-	if sl.State() != leg.StateConnected {
-		return nil, newAPIError(http.StatusConflict, "leg must be connected to transfer")
+	if !transferable(sl) {
+		return nil, newAPIError(http.StatusConflict, "leg must be connected or held to transfer")
 	}
 
 	kind := "blind"
@@ -108,8 +108,8 @@ func (s *Server) doTransferLeg(legID string, req TransferRequest) (*TransferLegR
 			return nil, newAPIError(http.StatusConflict, "replaces_leg_id not found")
 		}
 		osl, isSip := other.(*leg.SIPLeg)
-		if !isSip || osl.State() != leg.StateConnected {
-			return nil, newAPIError(http.StatusConflict, "replaces_leg_id must be a connected SIP leg")
+		if !isSip || !transferable(osl) {
+			return nil, newAPIError(http.StatusConflict, "replaces_leg_id must be a connected or held SIP leg")
 		}
 		callID, localTag, remoteTag, ok := osl.DialogIdentity()
 		if !ok {
@@ -159,6 +159,12 @@ func (s *Server) doTransferLeg(legID string, req TransferRequest) (*TransferLegR
 	}()
 
 	return &TransferLegResult{Status: "transfer_initiated"}, nil
+}
+
+// transferable: phones hold the call before they transfer it.
+func transferable(l *leg.SIPLeg) bool {
+	st := l.State()
+	return st == leg.StateConnected || st == leg.StateHeld
 }
 
 // targetHeaderClash reports a URI header already on target that the request
