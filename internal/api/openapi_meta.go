@@ -829,7 +829,7 @@ func RoutesMetadata() []RouteMeta {
 				202: {Description: "Transfer request accepted for processing"},
 				400: {Description: "Missing or invalid target URI (including URIs without a host such as sip:)"},
 				404: {Description: "Leg not found"},
-				409: {Description: "Leg not connected, not a SIP leg, or replaces_leg_id is invalid"},
+				409: {Description: "Leg not connected or held, not a SIP leg, or replaces_leg_id is invalid"},
 			},
 		},
 		{

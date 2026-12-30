@@ -569,3 +569,26 @@ func TestDialogTargetRefresh_ReportsChange(t *testing.T) {
 		t.Errorf("refresh = %+v changed=%v, want host 10.0.0.2 with the old source", cur, changed)
 	}
 }
+
+// A proxy that hides the topology drops a 2xx without Contact.
+func TestInDialog2xx_HasContact(t *testing.T) {
+	for _, role := range []string{"uas", "uac"} {
+		for i, method := range []sip.RequestMethod{sip.INVITE, sip.UPDATE} {
+			t.Run(role+"/"+string(method), func(t *testing.T) {
+				e, peer := newRefreshTestEngine(t, false)
+				d := establish(t, role, e, peer, "sip:peer@10.0.0.1:5060", "10.0.0.1:5060")
+				res := d.send(t, e, method, uint32(10+i), contactOf(t, "sip:peer@10.0.0.1:5060"), "10.0.0.1:5060")
+				if res.StatusCode != sip.StatusOK {
+					t.Fatalf("status %d", res.StatusCode)
+				}
+				c := res.Contact()
+				if c == nil {
+					t.Fatal("no Contact")
+				}
+				if want := e.contactWithHost(e.publicHost).Address.String(); c.Address.String() != want {
+					t.Errorf("Contact %s, want %s", c.Address.String(), want)
+				}
+			})
+		}
+	}
+}
