@@ -9,6 +9,7 @@ const (
 	deepgramDefaultAgentURL  = "wss://agent.deepgram.com/v1/agent/converse"
 	ElevenLabsDefaultBaseURL = "https://api.elevenlabs.io"
 	VAPIDefaultBaseURL       = "https://api.vapi.ai"
+	TelnyxDefaultBaseURL     = "https://api.telnyx.com"
 )
 
 // Deepgram configures every Deepgram endpoint VoiceBlender talks to.
@@ -50,6 +51,15 @@ func (e ElevenLabs) HTTPBase() string { return httpBase(e.BaseURL, ElevenLabsDef
 
 // WSBase returns the WebSocket origin with no trailing slash.
 func (e ElevenLabs) WSBase() string { return wsBase(e.BaseURL, ElevenLabsDefaultBaseURL) }
+
+// Telnyx configures the Telnyx API origin.
+type Telnyx struct {
+	// BaseURL is the API origin. Empty means the default.
+	BaseURL string
+}
+
+// HTTPBase returns the REST origin with no trailing slash.
+func (t Telnyx) HTTPBase() string { return httpBase(t.BaseURL, TelnyxDefaultBaseURL) }
 
 // VAPI configures the VAPI REST origin. The media WebSocket is the listenUrl
 // VAPI returns per call, so it does not derive from this origin.

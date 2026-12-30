@@ -64,9 +64,9 @@ func (c Category) retryable() bool {
 	}
 }
 
-// ttsStatusRe extracts the HTTP status from the error strings the three HTTP
-// providers build: "elevenlabs: status %d: %s", "deepgram: status %d: %s" and
-// "azure: status %d: body=%q ...". Only the FIRST match is used, because the
+// ttsStatusRe extracts the HTTP status from the error strings the HTTP
+// providers build: "elevenlabs: status %d: %s", "deepgram: status %d: %s",
+// "telnyx: status %d: %s" and "azure: status %d: body=%q ...". Only the FIRST match is used, because the
 // azure shape embeds up to 2048 bytes of the response body after the real
 // status and that body can itself contain a "status NNN" token.
 var ttsStatusRe = regexp.MustCompile(`status (\d{3})`)
@@ -166,10 +166,10 @@ func retryDelay(attempt int, base, maxInterval time.Duration) time.Duration {
 //
 // Retrying a whole Synthesize is safe for every provider in this package:
 //
-//   - All three HTTP providers check resp.StatusCode BEFORE handing resp.Body
+//   - Every HTTP provider checks resp.StatusCode BEFORE handing resp.Body
 //     back as Result.Audio (elevenlabs.go:71 vs :77-80, azure.go:77 vs
-//     :101-104, deepgram.go:67 vs :73-76), so a non-nil error guarantees that
-//     zero audio bytes ever reached the caller.
+//     :101-104, deepgram.go:67 vs :73-76, telnyx.go alike), so a non-nil error
+//     guarantees that zero audio bytes ever reached the caller.
 //   - Each provider builds a fresh request from an in-memory body on every
 //     call (elevenlabs.go:57 bytes.NewReader, azure.go:53 strings.NewReader,
 //     deepgram.go:53 bytes.NewReader), so there is no consumed reader to
