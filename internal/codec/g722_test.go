@@ -279,3 +279,140 @@ func TestG722UpsampleEncodeDecodeDownsample(t *testing.T) {
 		}
 	}
 }
+
+func TestG722LoudSignalRoundTrip(t *testing.T) {
+	const (
+		frameSize = 160
+		numFrames = 10
+		amplitude = 28000.0
+	)
+	input := make([]int16, frameSize*numFrames)
+	for i := range input {
+		input[i] = int16(amplitude * math.Sin(2*math.Pi*1000*float64(i)/16000))
+	}
+
+	enc := NewG722Encoder()
+	dec := NewG722Decoder()
+	var output []int16
+	for frame := 0; frame < numFrames; frame++ {
+		encoded, err := enc.Encode(input[frame*frameSize : (frame+1)*frameSize])
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoded, err := dec.Decode(encoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		output = append(output, decoded...)
+	}
+
+	start := frameSize * 5
+	end := len(input) - 80
+	var peak int16
+	for _, s := range output[start:end] {
+		if s > peak {
+			peak = s
+		} else if s < -peak {
+			peak = -s
+		}
+	}
+	if peak <= 24000 {
+		t.Fatalf("expected loud signal peak > 24000, got %d", peak)
+	}
+
+	bestCorr := -1.0
+	bestSNR := -1.0
+	for lag := -40; lag <= 40; lag++ {
+		var sumXY, sumXX, sumYY, sumErr float64
+		count := end - start
+		for i := 0; i < count; i++ {
+			x := float64(input[start+i])
+			y := float64(output[start+i+lag])
+			sumXY += x * y
+			sumXX += x * x
+			sumYY += y * y
+			diff := x - y
+			sumErr += diff * diff
+		}
+		corr := sumXY / math.Sqrt(sumXX*sumYY)
+		if corr > bestCorr {
+			bestCorr = corr
+			bestSNR = 10 * math.Log10(sumXX/math.Max(sumErr, 1e-12))
+		}
+	}
+	if bestCorr <= 0.99 {
+		t.Fatalf("expected delay-aligned correlation > 0.99, got %.4f", bestCorr)
+	}
+	if bestSNR <= 25.0 {
+		t.Fatalf("expected delay-aligned SNR > 25 dB, got %.2f dB", bestSNR)
+	}
+}
+
+func TestG722FullScaleStability(t *testing.T) {
+	const (
+		frameSize = 160
+		numFrames = 10
+	)
+	cases := []struct {
+		name   string
+		sample func(i int) int16
+	}{
+		{
+			name: "full_scale_sine",
+			sample: func(i int) int16 {
+				return int16(math.Round(32767.0 * math.Sin(2*math.Pi*1000*float64(i)/16000)))
+			},
+		},
+		{
+			name: "alternating_rails",
+			sample: func(i int) int16 {
+				if i%2 == 0 {
+					return 32767
+				}
+				return -32768
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			enc := NewG722Encoder()
+			dec := NewG722Decoder()
+			var maxAbs int
+			var energy float64
+			for frame := 0; frame < numFrames; frame++ {
+				in := make([]int16, frameSize)
+				for i := range in {
+					in[i] = tc.sample(frame*frameSize + i)
+				}
+				encoded, err := enc.Encode(in)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(encoded) != frameSize/2 {
+					t.Fatalf("frame %d: expected %d bytes, got %d", frame, frameSize/2, len(encoded))
+				}
+				decoded, err := dec.Decode(encoded)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(decoded) != frameSize {
+					t.Fatalf("frame %d: expected %d samples, got %d", frame, frameSize, len(decoded))
+				}
+				for _, s := range decoded {
+					v := int(s)
+					if v < 0 {
+						v = -v
+					}
+					if v > maxAbs {
+						maxAbs = v
+					}
+					energy += float64(s) * float64(s)
+				}
+			}
+			if maxAbs == 0 || math.IsNaN(energy) || math.IsInf(energy, 0) {
+				t.Fatalf("unstable decoded output: maxAbs=%d energy=%f", maxAbs, energy)
+			}
+		})
+	}
+}
